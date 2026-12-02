@@ -1,0 +1,13 @@
+.env
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+dist/
+.coverage
+coverage/
+.pytest_cache/
+.ruff_cache/
+*.tsbuildinfo
+.vscode/
+.idea/
