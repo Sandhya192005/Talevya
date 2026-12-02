@@ -1,0 +1,8 @@
+{
+	default_sni {$PHONE_HOST}
+	auto_https disable_redirects
+}
+https://{$PHONE_HOST}:8443 {
+	tls internal
+	reverse_proxy frontend:80
+}

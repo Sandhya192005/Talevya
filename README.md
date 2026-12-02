@@ -29,3 +29,14 @@ but not the picture.
 - The camera works on `localhost` or HTTPS only.
 - For HTTPS, set `COOKIE_SECURE=1` and add your address to `DJANGO_ALLOWED_HOSTS` and `CSRF_TRUSTED_ORIGINS`.
 - Rate limits are kept in memory, so the backend runs one process with threads.
+
+## Test on a phone
+Phones allow the microphone and live camera only over HTTPS. On a network you trust, in PowerShell:
+1. Find this computer's IPv4 address with `ipconfig`.
+2. `$env:PHONE_HOST="192.168.1.20"` (your address)
+3. `docker compose -f docker-compose.yml -f docker-compose.phone.yml up -d`
+4. On the phone, open `https://192.168.1.20:8443` and accept the warning about the private certificate. Windows may
+   ask to allow the connection through its firewall.
+
+Anyone on that network can reach the app while this runs. Turn it off with
+`docker compose -f docker-compose.yml -f docker-compose.phone.yml rm -sf phone`, then `docker compose up -d`.

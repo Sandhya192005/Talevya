@@ -1,8 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
-import { ErrorNote } from '../../components/ui';
+import { ErrorNote, Loading } from '../../components/ui';
+import { cameraError } from './cameraError';
+
+type Facing = 'environment' | 'user';
 
 export function Camera({ onPhoto, onClose }: { onPhoto: (b: Blob) => void; onClose: () => void }) {
   const video = useRef<HTMLVideoElement>(null);
+  const [facing, setFacing] = useState<Facing>('environment');
+  const [several, setSeveral] = useState(false);
   const [error, setError] = useState('');
   const [ready, setReady] = useState(false);
   useEffect(() => {
@@ -10,15 +15,24 @@ export function Camera({ onPhoto, onClose }: { onPhoto: (b: Blob) => void; onClo
     let closed = false;
     const open = async () => {
       try {
-        if (!navigator.mediaDevices) throw new Error('unavailable');
+        if (!navigator.mediaDevices) {
+          setError(cameraError('Insecure'));
+          return;
+        }
         const s = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: 'environment', width: { ideal: 2560 } },
+          video: { facingMode: facing, width: { ideal: 2560 }, height: { ideal: 1440 } },
         });
         if (closed) return s.getTracks().forEach((t) => t.stop());
         stream = s;
+        s.getVideoTracks()[0]?.addEventListener('ended', () => {
+          setReady(false);
+          setError('The camera was disconnected. Close it and try again.');
+        });
         if (video.current) video.current.srcObject = s;
-      } catch {
-        if (!closed) setError('The camera is not available. Allow access, or upload a picture instead.');
+        const devices = await navigator.mediaDevices.enumerateDevices();
+        if (!closed) setSeveral(devices.filter((d) => d.kind === 'videoinput').length > 1);
+      } catch (e) {
+        if (!closed) setError(cameraError(e instanceof Error ? e.name : ''));
       }
     };
     open();
@@ -26,21 +40,30 @@ export function Camera({ onPhoto, onClose }: { onPhoto: (b: Blob) => void; onClo
       closed = true;
       stream?.getTracks().forEach((t) => t.stop());
     };
-  }, []);
+  }, [facing]);
   const shoot = () => {
     const v = video.current!;
     const c = document.createElement('canvas');
     c.width = v.videoWidth;
     c.height = v.videoHeight;
     c.getContext('2d')!.drawImage(v, 0, 0);
-    c.toBlob((b) => b && onPhoto(b), 'image/jpeg', 0.92);
+    c.toBlob((b) => (b ? onPhoto(b) : setError('The photo could not be taken. Try again.')), 'image/jpeg', 0.92);
+  };
+  const swap = () => {
+    setReady(false);
+    setError('');
+    setFacing(facing === 'user' ? 'environment' : 'user');
   };
   return (
     <div>
-      <video ref={video} autoPlay playsInline muted className="camera" onLoadedMetadata={() => setReady(true)} />
+      {!ready && !error && <Loading text="Opening the camera. Allow access if your browser asks." />}
+      <video ref={video} autoPlay playsInline muted className="camera" hidden={!ready}
+        onLoadedMetadata={() => setReady(true)} />
       <ErrorNote text={error} />
+      {ready && <p className="muted">Fill the frame with the page, in good light, and hold steady.</p>}
       <div className="row">
         <button disabled={!ready} onClick={shoot}>Take photo</button>
+        {several && <button className="ghost" onClick={swap}>Switch camera</button>}
         <button className="ghost" onClick={onClose}>Cancel</button>
       </div>
     </div>
