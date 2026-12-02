@@ -1,0 +1,15 @@
+# Optional: HTTPS on your own network, for testing the camera and microphone on a phone. See README.
+services:
+  phone:
+    image: caddy:2-alpine
+    environment:
+      PHONE_HOST: ${PHONE_HOST:?Set it to this computer's network address}
+    ports: ["${PHONE_BIND:-0.0.0.0}:8443:8443"]
+    volumes: ["./Caddyfile.phone:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    depends_on: [frontend]
+  backend:
+    environment:
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,${PHONE_HOST}
+      CSRF_TRUSTED_ORIGINS: http://localhost:8080,http://127.0.0.1:8080,https://${PHONE_HOST}:8443
+volumes:
+  caddy:

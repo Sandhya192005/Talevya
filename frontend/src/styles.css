@@ -75,9 +75,19 @@ th, td { text-align: left; padding: 10px; border-bottom: 1px solid var(--line); 
 .node-database, .node-storage { border-color: #2a5ca8 !important; } .node-network { border-color: #7a3f98 !important; }
 .node-tool, .node-process { border-color: #8a6d00 !important; }
 .detail { background: var(--soft); padding: 10px 14px; border-radius: 8px; }
-.crop { position: relative; touch-action: none; cursor: crosshair; max-width: 600px; margin-bottom: 14px; user-select: none; }
+.crop.on { touch-action: none; cursor: crosshair; }
+.crop { position: relative; max-width: 600px; margin-bottom: 14px; user-select: none; }
 .crop img, .camera { display: block; width: 100%; border-radius: 8px; }
 .selection { position: absolute; border: 3px solid #e0a100; background: rgb(224 161 0 / .18); pointer-events: none; }
 .hidden-input { position: absolute; opacity: 0; width: 1px !important; height: 1px; padding: 0 !important; }
 .auth { max-width: 460px; padding-top: 8vh; }
+.heard { font-size: 1.2rem; background: var(--soft); padding: 12px 14px; border-radius: 8px; }
+.check { margin: 10px 0; }
+details > summary { cursor: pointer; }
+.phone-only { display: none; }
+@media (pointer: coarse) { .phone-only { display: inline-block; } button, .button, .chip { min-height: 44px; } }
+@media (max-width: 520px) {
+  header { padding: 10px 14px; } nav { gap: 12px; font-size: .95rem; } main { padding: 8px 14px 60px; }
+  .card { padding: 16px; } .flow { height: 360px; } .msg.learner { margin-left: 4%; } .msg.teacher { margin-right: 4%; }
+}
 @media (prefers-reduced-motion: reduce) { .spinner { animation-duration: 3s; } }
