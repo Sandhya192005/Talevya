@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act } from 'react';
@@ -14,6 +14,7 @@ import { place, shown } from './features/video/diagram';
 import { VideoPlayer } from './features/video/VideoPlayer';
 import { VoiceView } from './features/voice/VoiceView';
 import { listen, parseCommand, sentences, speak, START_LIMIT_MS, stopSpeaking } from './lib/speech';
+import { App } from './App';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -460,4 +461,133 @@ test('camera explains problems and turns off when closed', async () => {
 test('request ids are valid, and rotating swaps the sides', () => {
   expect(newId()).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
   expect(rotatedSize(6000, 3000)).toEqual({ width: 1500, height: 3000, scale: 0.5 });
+});
+
+const topicList = [
+  { id: 1, title: 'Docker', emoji: '🐳', description: 'Containers', optional: false, parent: null },
+  { id: 2, title: 'Linux', emoji: '🐧', description: 'The OS', optional: false, parent: null },
+];
+/** A small fake server for the whole app, signed in as Sandhya. */
+function server(extra: Record<string, unknown> = {}) {
+  const routes: Record<string, unknown> = {
+    '/auth/me/': { user: { id: 1, email: 's@example.com', name: 'Sandhya' } },
+    '/topics/': topicList,
+    '/sessions/': [{ id: 5, title: 'Docker', topic: 1, scan: null, characters: [], created_at: '2026-12-01T10:00:00Z', modes: ['text', 'voice'] }],
+    '/progress/': { topics_started: 1, topics_completed: 0, lessons: 2, questions: 1, streak: 3, points: 25, overall: 67 },
+    '/topics/1/': { ...topicList[0], subtopics: [], parent_title: '', can_suggest: false },
+    '/characters/': [],
+    ...extra,
+  };
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    const path = String(url).replace(/^\/api/, '').split('?')[0];
+    if (init?.method === 'POST' && path === '/topics/') return json(201, { ...topicList[0], id: 9, title: 'Rust' });
+    return path in routes ? json(200, routes[path]) : json(404, { detail: 'Not found' });
+  });
+}
+const at = (path: string) => window.history.pushState({}, '', path);
+
+test('dashboard: shows where you left off, your real progress and popular topics', async () => {
+  server();
+  at('/');
+  render(<App />);
+  expect(await screen.findByText('Sandhya')).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('amazing experiences');
+  expect((await screen.findByText('Resume →')).getAttribute('href')).toBe('/sessions/5?mode=video');
+  expect(screen.getByText('2 of 3 lessons made · next: video lesson')).toBeTruthy();
+  expect(await screen.findByRole('img', { name: 'Overall progress 67%' })).toBeTruthy();
+  expect(screen.getByText('3 days')).toBeTruthy();
+  expect(screen.getByText('25')).toBeTruthy();
+  expect(screen.getAllByRole('link', { name: /Docker/ }).some((a) => a.getAttribute('href') === '/topics/1')).toBe(true);
+  expect(fetchMock.mock.calls.some((c) => /\/api\/progress\/\?tz=-?\d+/.test(String(c[0])))).toBe(true);
+});
+
+test('dashboard: a learning mode card carries the mode through to the topic', async () => {
+  server();
+  at('/');
+  render(<App />);
+  fireEvent.click(await screen.findByText('Voice Story'));
+  expect(await screen.findByText('Pick a topic for your voice story.')).toBeTruthy();
+  const docker = (await screen.findAllByRole('link')).find((a) => a.getAttribute('href')?.startsWith('/topics/1'));
+  expect(docker?.getAttribute('href')).toBe('/topics/1?mode=voice');
+});
+
+test('search: finds a topic as you type, or starts a new one', async () => {
+  server();
+  at('/');
+  render(<App />);
+  const box = await screen.findByLabelText('Search any topic');
+  fireEvent.change(box, { target: { value: 'dock' } });
+  fireEvent.click(screen.getByRole('option', { name: /Docker/ }));
+  expect(await screen.findByRole('heading', { name: /Docker/, level: 1 })).toBeTruthy();
+  expect(window.location.pathname).toBe('/topics/1');
+  fireEvent.change(box, { target: { value: 'Rust' } });
+  fireEvent.submit(box.closest('form')!);
+  await waitFor(() => expect(window.location.pathname).toBe('/topics/9'));
+  const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
+  expect(JSON.parse(post[1].body).title).toBe('Rust');
+});
+
+test('sign-in page: the top-right Create account button switches to sign up', async () => {
+  fetchMock.mockImplementation(async (url: string) => (String(url).includes('/auth/me/') ? json(200, { user: null }) : json(404, {})));
+  at('/');
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  const top = within(screen.getByRole('navigation', { name: 'Account' }));
+  fireEvent.click(top.getByRole('button', { name: 'Create account' }));
+  expect(screen.getByRole('heading', { name: 'Create your free account' })).toBeTruthy();
+  expect(document.activeElement).toBe(screen.getByLabelText('Name'));
+  expect(screen.getByRole('tab', { name: 'Create account' }).getAttribute('aria-selected')).toBe('true');
+  fireEvent.click(top.getByRole('button', { name: 'Sign in' }));
+  expect(screen.queryByLabelText('Name')).toBeNull();
+});
+
+test('profile: edit your details, save them, and the top bar follows', async () => {
+  const profile = {
+    name: 'Sandhya', email: 's@example.com', joined: '2026-12-01', role: '', level: 'beginner', goal: '', bio: '',
+    interests: [], color: '#5b47e0', colors: ['#5b47e0', '#0d9488'],
+  };
+  server({ '/auth/profile/': profile });
+  const base = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => (init?.method === 'PATCH'
+    ? json(200, { ...profile, ...JSON.parse(String(init.body)) }) : base(url, init)));
+  at('/profile');
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'Sandhya', level: 1 })).toBeTruthy();
+  expect(screen.getByText(/Joined/)).toBeTruthy();
+  expect(screen.getByText(/20% complete/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: /Edit profile/ }));
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sandhya R' } });
+  fireEvent.change(screen.getByLabelText('What you do'), { target: { value: 'Student' } });
+  fireEvent.click(screen.getByLabelText(/Intermediate/));
+  fireEvent.click(await screen.findByRole('button', { name: 'Add Docker' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Colour #0d9488' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
+  expect(await screen.findByText('✓ Profile saved')).toBeTruthy();
+  expect(screen.queryByLabelText('Name')).toBeNull();
+  expect(screen.getByText('Student')).toBeTruthy();
+  expect(screen.getByText('Docker', { selector: '.chip' })).toBeTruthy();
+  const body = JSON.parse(fetchMock.mock.calls.find((c) => c[1]?.method === 'PATCH')![1].body);
+  expect(body).toMatchObject({ name: 'Sandhya R', role: 'Student', level: 'intermediate', interests: ['Docker'], color: '#0d9488' });
+  expect(screen.getByRole('heading', { name: 'Sandhya R', level: 1 })).toBeTruthy();
+  expect(screen.getByText('Sandhya R', { selector: '.user-name' })).toBeTruthy();
+});
+
+test('my progress: overall gauge, weekly report, active goals and recommendations', async () => {
+  const week = ['2026-11-28', '2026-11-29', '2026-11-30', '2026-12-01', '2026-12-02', '2026-12-03', '2026-12-04']
+    .map((day, i) => ({ day, lessons: i === 6 ? 2 : 0, questions: i === 6 ? 1 : 0 }));
+  server({
+    '/progress/': { topics_started: 1, topics_completed: 0, lessons: 2, questions: 1, streak: 1, points: 25, overall: 67, week },
+    '/auth/profile/': { name: 'Sandhya', email: 's@example.com', joined: '2026-12-01', role: '', level: 'beginner', goal: 'Get a DevOps job', bio: '', interests: ['Linux'], color: '#5b47e0', colors: [] },
+  });
+  at('/progress');
+  render(<App />);
+  expect(await screen.findByRole('img', { name: 'Overall progress: 67%' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Activity this week: 3 in total' })).toBeTruthy();
+  expect(screen.getByRole('table').textContent).toContain('2');
+  expect(await screen.findByText('🎯 Get a DevOps job')).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Docker progress: 67%' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'Continue' }).getAttribute('href')).toBe('/sessions/5?mode=video');
+  const start = await screen.findAllByRole('link', { name: 'Start module' });
+  expect(start.map((a) => a.getAttribute('href'))).toEqual(['/topics/2']);
 });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import type { Message, Mode, Session } from '../api/types';
+import { asMode, type Message, type Mode, type Session } from '../api/types';
 import { AskPanel } from '../components/AskPanel';
 import { GuideAvatar } from '../components/Guide';
 import { ErrorNote, Loading, Start } from '../components/ui';
@@ -19,17 +19,18 @@ const MODES: Record<Mode, [string, string]> = {
 
 export function SessionPage() {
   const { id } = useParams();
+  const [params] = useSearchParams();
   const { data, error } = useLoad<Session>(`/sessions/${id}/`);
   if (!data) return <main>{error ? <ErrorNote text={error} /> : <Loading />}</main>;
-  return <Learn key={data.id} initial={data} />;
+  return <Learn key={data.id} initial={data} start={asMode(params.get('mode')) ?? 'text'} />;
 }
 
-function Learn({ initial }: { initial: Session }) {
+function Learn({ initial, start }: { initial: Session; start: Mode }) {
   const [s, setS] = useState(initial);
-  const [mode, setMode] = useState<Mode>('text');
+  const [mode, setMode] = useState<Mode>(start);
   const { busy, error, run } = useAction();
   // Remembers which mode is being created, so switching tabs does not mix up messages.
-  const [target, setTarget] = useState<Mode>('text');
+  const [target, setTarget] = useState<Mode>(start);
   const create = () => run(async () => {
     setTarget(mode);
     const lesson = await api.post<Session['lessons'][Mode]>(`/sessions/${s.id}/lessons/${mode}/`);

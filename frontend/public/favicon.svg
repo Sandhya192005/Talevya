@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 -14 120 120">
+  <defs>
+    <linearGradient id="crystal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#67e8f9" /><stop offset=".55" stop-color="#38bdf8" /><stop offset="1" stop-color="#2563eb" /></linearGradient>
+    <linearGradient id="blue" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#e0f2fe" /><stop offset="1" stop-color="#38bdf8" /></linearGradient>
+    <linearGradient id="cyan" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ecfeff" /><stop offset="1" stop-color="#22d3ee" /></linearGradient>
+    <linearGradient id="violet" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#f5f3ff" /><stop offset="1" stop-color="#8b5cf6" /></linearGradient>
+    <linearGradient id="lilac" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fdf4ff" /><stop offset="1" stop-color="#c084fc" /></linearGradient>
+    <linearGradient id="warm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f97316" /><stop offset="1" stop-color="#fde68a" /></linearGradient>
+    <linearGradient id="mint" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#5eead4" /><stop offset="1" stop-color="#fef9c3" /></linearGradient>
+  </defs>
+  <g transform="translate(60 66)">
+    <path d="M0 0C-6-12-5-26 0-36 5-26 6-12 0 0z" fill="url(#cyan)" transform="rotate(-64) scale(.85)" />
+    <path d="M0 0C-7-14-6-30 0-42 6-30 7-14 0 0z" fill="url(#blue)" transform="rotate(-42)" />
+    <path d="M0 0C-7-14-6-32 0-46 6-32 7-14 0 0z" fill="url(#cyan)" transform="rotate(-20)" />
+    <path d="M0 0C-7-14-6-32 0-46 6-32 7-14 0 0z" fill="url(#lilac)" transform="rotate(20)" />
+    <path d="M0 0C-7-14-6-30 0-42 6-30 7-14 0 0z" fill="url(#violet)" transform="rotate(42)" />
+    <path d="M0 0C-6-12-5-26 0-36 5-26 6-12 0 0z" fill="url(#lilac)" transform="rotate(64) scale(.85)" />
+  </g>
+  <path d="M60 4l7 20-7 26-7-26z" fill="url(#crystal)" />
+  <path d="M60 4l7 20h-14z" fill="#fff" opacity=".35" />
+  <circle cx="40" cy="20" r="2.6" fill="#fb923c" />
+  <circle cx="82" cy="17" r="2.6" fill="#f472b6" />
+  <circle cx="29" cy="44" r="2" fill="#fb923c" />
+  <circle cx="92" cy="40" r="1.8" fill="#c084fc" />
+  <path d="M10 66c16-8 34-9 50 0v8c-16-8-34-8-50-1z" fill="url(#warm)" />
+  <path d="M110 66c-16-8-34-9-50 0v8c16-8 34-8 50-1z" fill="url(#mint)" />
+  <path d="M14 64c14-7 31-7 46 1M106 64c-14-7-31-7-46 1" stroke="#fff" stroke-width="1.4" fill="none" opacity=".8" />
+  <path d="M6 72c18-8 38-8 54 3 16-11 36-11 54-3v6c-18-7-38-6-54 4-16-10-36-11-54-4z" fill="#3730a3" />
+  <path d="M56 77c2 3 6 3 8 0" stroke="#312e81" stroke-width="2" fill="none" />
+</svg>

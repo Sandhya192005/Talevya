@@ -152,3 +152,37 @@ def test_ai_requests_are_rate_limited(client, session):
     url = f"/api/sessions/{session['id']}/lessons/text/"
     codes = [client.post(url).status_code for _ in range(61)]
     assert codes[59] == 200 and codes[60] == 429
+
+
+def test_progress_counts_what_the_learner_did(client, session, stranger):
+    empty = stranger.get("/api/progress/").data
+    week = empty.pop("week")
+    assert len(week) == 7 and all(d["lessons"] == d["questions"] == 0 for d in week)
+    assert empty == {
+        "topics_started": 0,
+        "topics_completed": 0,
+        "lessons": 0,
+        "questions": 0,
+        "streak": 0,
+        "points": 0,
+        "overall": 0,
+    }
+    url = f"/api/sessions/{session['id']}"
+    for mode in ("text", "voice"):
+        client.post(f"{url}/lessons/{mode}/", {"request_id": rid()}, format="json")
+    client.post(f"{url}/ask/", {"request_id": rid(), "message": "Why?"}, format="json")
+    assert client.get("/api/sessions/").data[0]["modes"] == ["text", "voice"]
+    progress = client.get("/api/progress/?tz=-330").data
+    today = progress.pop("week")[-1]
+    assert today["lessons"] == 2 and today["questions"] == 1
+    assert progress == {
+        "topics_started": 1,
+        "topics_completed": 0,
+        "lessons": 2,
+        "questions": 1,
+        "streak": 1,
+        "points": 25,
+        "overall": 67,
+    }
+    client.post(f"{url}/lessons/video/", {"request_id": rid()}, format="json")
+    assert client.get("/api/progress/?tz=bad").data["topics_completed"] == 1

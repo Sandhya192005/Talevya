@@ -34,3 +34,11 @@ def test_subtopic_depth_is_limited(client, user):
     for i in range(4):
         node = Topic.objects.create(owner=user, parent=node, title=f"Level {i}")
     assert client.post(f"/api/topics/{node.pk}/subtopics/").status_code == 400
+
+
+def test_all_topics_include_every_level_for_search(client, stranger):
+    client.post("/api/topics/", {"title": "Rust"})
+    top = [t["title"] for t in client.get("/api/topics/").data]
+    everything = [t["title"] for t in client.get("/api/topics/?all=1").data]
+    assert "Docker" not in top and {"DevOps", "Docker", "Kubernetes", "Rust"} <= set(everything)
+    assert "Rust" not in [t["title"] for t in stranger.get("/api/topics/?all=1").data]
