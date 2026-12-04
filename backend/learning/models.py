@@ -4,14 +4,13 @@ from django.db.models import Q
 
 
 class Character(models.Model):
+    """A teaching guide who presents the lessons."""
+
     class Kind(models.TextChoices):
-        ANIMAL = "animal"
-        CARTOON = "cartoon"
-        SUPERHERO = "superhero"
-        FANTASY = "fantasy"
-        WEAPON = "weapon"
-        TOOL = "tool"
-        VEHICLE = "vehicle"
+        MENTOR = "mentor", "Tech Mentor"
+        ROBOT = "robot", "AI Robot"
+        EDUCATOR = "educator", "Digital Educator"
+        EXPLORER = "explorer", "Tech Explorer"
 
     name = models.CharField(max_length=60, unique=True)
     emoji = models.CharField(max_length=16)
@@ -70,3 +69,16 @@ class ChatMessage(models.Model):
 
     class Meta:
         ordering = ["id"]
+
+
+class Picture(models.Model):
+    """An AI-drawn doodle for one spoken line of a session's video."""
+
+    session = models.ForeignKey(LearningSession, on_delete=models.CASCADE, related_name="pictures")
+    scene = models.PositiveSmallIntegerField()
+    line = models.PositiveSmallIntegerField(default=0)
+    image = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["session", "scene", "line"], name="one_picture_per_line")]

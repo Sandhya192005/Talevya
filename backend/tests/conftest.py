@@ -38,7 +38,7 @@ def session(client):
         "/api/sessions/",
         {
             "topic": Topic.objects.get(title="Docker").pk,
-            "characters": [Character.objects.get(name=n).pk for n in ("Fox", "Sword")],
+            "characters": [Character.objects.get(name=n).pk for n in ("Maya", "Nova")],
         },
         format="json",
     ).data

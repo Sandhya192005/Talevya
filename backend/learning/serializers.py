@@ -8,7 +8,9 @@ from topics.models import Topic
 class CharacterSerializer(serializers.ModelSerializer):
     class Meta:
         model = Character
-        fields = ["id", "name", "emoji", "kind"]
+        fields = ["id", "name", "emoji", "kind", "role"]
+
+    role = serializers.CharField(source="get_kind_display", read_only=True)
 
 
 class DiagramSerializer(serializers.ModelSerializer):
@@ -42,8 +44,8 @@ class NewSessionSerializer(serializers.Serializer):
         self.fields["scan"].queryset = Scan.objects.filter(user=user)
 
     def validate_characters(self, value):
-        if len(set(value)) > 5:
-            raise serializers.ValidationError("Choose up to 5.")
+        if len(set(value)) > 2:
+            raise serializers.ValidationError("Choose up to 2 guides.")
         return value
 
     def validate(self, data):
