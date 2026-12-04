@@ -3,12 +3,14 @@ import { MemoryRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { act } from 'react';
 import { api, ApiError, errorMessage, newId } from './api/client';
-import type { VideoLesson, VoiceLesson } from './api/types';
+import type { Scene, TextLesson, VideoLesson, VoiceLesson } from './api/types';
 import { CharacterPicker } from './components/CharacterPicker';
 import { toFlow } from './features/diagram/layout';
 import { Camera } from './features/scan/Camera';
 import { cameraError } from './features/scan/cameraError';
 import { boxFrom, rotatedSize, usable } from './features/scan/crop';
+import { TextView } from './features/text/TextView';
+import { place, shown } from './features/video/diagram';
 import { VideoPlayer } from './features/video/VideoPlayer';
 import { VoiceView } from './features/voice/VoiceView';
 import { listen, parseCommand, sentences, speak, START_LIMIT_MS, stopSpeaking } from './lib/speech';
@@ -56,15 +58,15 @@ test('speech reads in order and stops when asked', () => {
   expect(onEnd).not.toHaveBeenCalled();
 });
 
-test('character picker stops at five', async () => {
-  const cast = Array.from({ length: 6 }, (_, i) => ({ id: i, name: `C${i}`, emoji: '🦊', kind: 'animal' }));
-  fetchMock.mockResolvedValue(json(200, cast));
+test('guide picker offers professional guides and stops at two', async () => {
+  const guides = [['Maya', 'mentor'], ['Nova', 'robot'], ['Arjun', 'educator']].map(([name, kind], id) => ({ id, name, kind, emoji: '', role: kind }));
+  fetchMock.mockResolvedValue(json(200, guides));
   const onChange = vi.fn();
-  render(<CharacterPicker value={[0, 1, 2, 3, 4]} onChange={onChange} />);
-  const extra = await screen.findByRole('button', { name: /C5/ });
-  expect((extra as HTMLButtonElement).disabled).toBe(true);
-  fireEvent.click(screen.getByRole('button', { name: /C0/ }));
-  expect(onChange).toHaveBeenCalledWith([1, 2, 3, 4]);
+  render(<CharacterPicker value={[0, 1]} onChange={onChange} />);
+  const third = await screen.findByRole('button', { name: /Arjun/ });
+  expect((third as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: /Maya/ }));
+  expect(onChange).toHaveBeenCalledWith([1]);
 });
 
 test('diagram layout places every node separately', () => {
@@ -82,15 +84,240 @@ test('crop box works in any direction and ignores taps', () => {
   expect(usable(boxFrom({ x: 0.5, y: 0.5 }, { x: 0.5, y: 0.5 }))).toBe(false);
 });
 
-test('video advances on its own without a voice', async () => {
+type Said = [string, string, string[]?, string?];
+const scene = (kind: string, heading: string, lines: Said[], extra: Partial<Scene> = {}): Scene => ({
+  kind, heading, caption: '', highlight: '', zones: [], parts: [], links: [], guide: 'g1',
+  lines: lines.map(([speaker, text, show = [], focus = '']) => ({ speaker, text, show, focus, picture: `Doodle: ${text}` })), ...extra,
+});
+const part = (id: string, icon: string, zone = '') => ({ id, label: id.toUpperCase(), icon, zone });
+const play: VideoLesson = {
+  title: 'Docker in 60 seconds',
+  guides: [{ id: 'g1', name: 'Maya', role: 'mentor' }, { id: 'g2', name: 'Nova', role: 'robot' }],
+  scenes: [
+    scene('title', 'What is Docker?', [['g1', 'Hello from the start. Ready?'], ['g2', 'Very well.']], { highlight: 'In 60 seconds' }),
+    scene('analogy', 'Like a shipping container', [['narrator', 'Packed once.', ['srv'], 'srv']], {
+      guide: '', caption: 'Moved anywhere',
+      zones: [{ id: 'cloud', label: 'Cloud', style: 'cloud' }],
+      parts: [part('app', 'code'), part('srv', 'server', 'cloud')],
+      links: [{ source: 'app', target: 'srv', label: 'deploy', style: 'broken' }],
+    }),
+  ],
+};
+const said = (c: HTMLElement) => `${c.querySelector('.who')?.textContent}: ${c.querySelector('.line')?.textContent}`;
+
+test('video: guides present each scene in turn, with subtitles, to the end', async () => {
   vi.useFakeTimers();
-  const scene = (caption: string) => ({ background: 'city', caption, narration: caption, actors: [], duration_seconds: 3 });
-  const lesson: VideoLesson = { title: 'T', scenes: [scene('First'), scene('Second')] };
-  render(<VideoPlayer lesson={lesson} />);
+  const { container } = render(<VideoPlayer lesson={play} />);
+  expect(screen.getByText('What is Docker?')).toBeTruthy();
+  expect(screen.getByText('In 60 seconds')).toBeTruthy();
+  expect(said(container)).toBe('Maya: Hello from the start. Ready?');
   fireEvent.click(screen.getByText('▶ Play'));
-  expect(screen.getByText('Scene 1 of 2')).toBeTruthy();
-  await act(() => vi.advanceTimersByTimeAsync(3100));
+  // Maya presents the scene: at the board drawing while she talks, listening while Nova adds a line.
+  expect(container.querySelector('.teacher[data-role="mentor"].at-board.pose-draw.talking')).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(said(container)).toBe('Nova: Very well.');
+  expect(container.querySelector('.teacher.talking')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(2600));
   expect(screen.getByText('Scene 2 of 2')).toBeTruthy();
+  expect(said(container)).toBe('Narrator: Packed once.');
+  expect(container.querySelector('.teacher.talking')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(2600));
+  expect(screen.getByText('↻ Watch again')).toBeTruthy();
+  fireEvent.click(screen.getByText('Subtitles on'));
+  expect(container.querySelector('.x-cc')).toBeNull();
+});
+
+test('video: subtitle follows the spoken sentence and each guide has a natural voice of their own', () => {
+  const spoken = fakeVoice() as unknown as { text: string; pitch: number; onend: () => void }[];
+  vi.useFakeTimers();
+  const { container } = render(<VideoPlayer lesson={play} />);
+  fireEvent.click(screen.getByText('▶ Play'));
+  expect(said(container)).toBe('Maya: Hello from the start.');
+  act(() => spoken[0].onend());
+  expect(said(container)).toBe('Maya: Ready?');
+  act(() => spoken[1].onend());
+  act(() => { vi.advanceTimersByTime(500); });
+  expect(spoken[2].text).toBe('Very well.');
+  expect(spoken[2].pitch).not.toBe(spoken[0].pitch);
+  [spoken[0], spoken[2]].forEach((u) => expect(u.pitch).toBeGreaterThan(0.85));
+  fireEvent.click(screen.getByText('⏸ Pause'));
+  act(() => spoken[2].onend());
+  expect(screen.getByText('Scene 1 of 2')).toBeTruthy();
+});
+
+test('video: a doodle is drawn for every line, in watching order, and shown when ready', async () => {
+  fetchMock.mockImplementation(async () => json(201, {}));
+  const onPicture = vi.fn();
+  const { container, rerender } = render(<VideoPlayer lesson={play} session={7} pictures={['0:1']} onPicture={onPicture} />);
+  expect(container.querySelector('.x-doodle')).toBeNull();
+  expect(container.querySelector('svg.x-diagram')).toBeTruthy();
+  await waitFor(() => expect(onPicture).toHaveBeenCalledTimes(2));
+  expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/sessions/7/pictures/0/0/', '/api/sessions/7/pictures/1/0/']);
+  expect(onPicture.mock.calls.map((c) => c[0])).toEqual(['0:0', '1:0']);
+  rerender(<VideoPlayer lesson={play} session={7} pictures={['0:0', '0:1', '1:0']} onPicture={onPicture} />);
+  const doodle = container.querySelector('.x-doodle');
+  expect(doodle?.getAttribute('src')).toBe('/api/sessions/7/pictures/0/0/');
+  expect(doodle?.getAttribute('alt')).toBe('Doodle: Hello from the start. Ready?');
+});
+
+test('video: failed pictures fall back to the diagram and can be retried', async () => {
+  fetchMock.mockImplementation(async () => json(502, { detail: 'busy' }));
+  render(<VideoPlayer lesson={play} session={7} pictures={[]} onPicture={vi.fn()} />);
+  await screen.findByText(/3 pictures could not be drawn/);
+  fetchMock.mockClear();
+  fireEvent.click(screen.getByText('Try again'));
+  await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(3));
+});
+
+const quiz: VideoLesson = {
+  ...play,
+  scenes: [
+    { ...play.scenes[0], lines: play.scenes[0].lines.map((l, i) => ({ ...l, action: ['explain', 'ask'][i] })),
+      checks: [{ question: 'What does Docker ship?', options: ['Servers', 'Containers'], answer: 1, explain: 'It ships containers.' }] },
+    play.scenes[1],
+  ],
+};
+
+test('video: the chosen teacher moves between the board and the learner as they teach', async () => {
+  vi.useFakeTimers();
+  const { container } = render(<VideoPlayer lesson={quiz} />);
+  expect(screen.getByRole('img', { name: 'Maya is waiting' })).toBeTruthy();
+  fireEvent.click(screen.getByText('▶ Play'));
+  expect(container.querySelector('.teacher.at-front.pose-explain')).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Maya is explaining to you' })).toBeTruthy();
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  expect(container.querySelector('.teacher.pose-ask')).toBeTruthy();
+});
+
+test('video: the teacher stops to check understanding, reacts to the answer and keeps score', async () => {
+  vi.useFakeTimers();
+  const { container } = render(<VideoPlayer lesson={quiz} />);
+  fireEvent.click(screen.getByText('▶ Play'));
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  // The lesson waits on the question instead of moving to scene 2.
+  expect(screen.getByText('What does Docker ship?')).toBeTruthy();
+  expect(screen.getByText('▶ Play')).toBeTruthy();
+  expect(container.querySelector('.x-cc')).toBeNull();
+  await act(() => vi.advanceTimersByTimeAsync(10000));
+  expect(screen.getByText('Scene 1 of 2')).toBeTruthy();
+  fireEvent.click(screen.getByText('Servers'));
+  expect(screen.getByText('Not quite.')).toBeTruthy();
+  expect(screen.getByText('Containers').className).toContain('right');
+  expect(screen.getByText('Servers').className).toContain('wrong');
+  expect(container.querySelector('.teacher.pose-explain')).toBeTruthy();
+  expect(screen.getByText('Quick checks: 0 of 1 right')).toBeTruthy();
+  fireEvent.click(screen.getByText('Continue the lesson'));
+  expect(screen.getByText('Scene 2 of 2')).toBeTruthy();
+  expect(screen.getByText('⏸ Pause')).toBeTruthy();
+});
+
+test('video: a right answer makes the teacher cheer', async () => {
+  vi.useFakeTimers();
+  const { container } = render(<VideoPlayer lesson={quiz} />);
+  fireEvent.click(screen.getByText('▶ Play'));
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  await act(() => vi.advanceTimersByTimeAsync(4000));
+  fireEvent.click(screen.getByText('Containers'));
+  expect(screen.getByText('Exactly right!')).toBeTruthy();
+  expect(container.querySelector('.teacher.pose-cheer')).toBeTruthy();
+  expect(screen.getByText('Score 1/1')).toBeTruthy();
+});
+
+test('video: the learner can raise a hand, ask, hear the answer and go back to the lesson', async () => {
+  fetchMock.mockImplementation(async (url: string) => (String(url).includes('/ask/')
+    ? json(201, { id: 9, role: 'teacher', text: 'An image is the recipe; a container is the meal.' }) : json(201, {})));
+  const onMessages = vi.fn();
+  render(<VideoPlayer lesson={quiz} session={7} pictures={['0:0', '0:1', '1:0']} onMessages={onMessages} />);
+  fireEvent.click(screen.getByText('▶ Play'));
+  fireEvent.click(screen.getByText('✋ Raise hand'));
+  expect(screen.getByText('▶ Play')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(/Ask Maya about/), { target: { value: 'Image or container?' } });
+  fireEvent.click(screen.getByText('Ask'));
+  await screen.findByText('An image is the recipe; a container is the meal.');
+  const ask = fetchMock.mock.calls.find((c) => String(c[0]).includes('/ask/'))!;
+  expect(ask[0]).toBe('/api/sessions/7/ask/');
+  expect(JSON.parse(ask[1].body).message).toBe('Image or container?');
+  expect(onMessages.mock.calls[0][0].map((m: { text: string }) => m.text)).toEqual(['Image or container?', 'An image is the recipe; a container is the meal.']);
+  fireEvent.click(screen.getByText('Back to the lesson'));
+  expect(screen.getByText('⏸ Pause')).toBeTruthy();
+});
+
+test('video: a male teacher speaks with a male voice and a female teacher with a female voice', () => {
+  const spoken: { text: string; voice?: { name: string }; onend: () => void }[] = [];
+  const voices = [{ name: 'Microsoft Zira', lang: 'en-US', voiceURI: 'z' }, { name: 'Microsoft David', lang: 'en-US', voiceURI: 'd' }];
+  vi.stubGlobal('SpeechSynthesisUtterance', class { constructor(public text: string) {} });
+  vi.stubGlobal('speechSynthesis', { cancel: vi.fn(), getVoices: () => voices, speak: (u: (typeof spoken)[0]) => spoken.push(u) });
+  vi.useFakeTimers();
+  const lesson = { ...play, guides: [{ id: 'g1', name: 'Arjun', role: 'educator' }, { id: 'g2', name: 'Maya', role: 'mentor' }] };
+  const { container } = render(<VideoPlayer lesson={lesson} />);
+  expect(container.querySelector('.teacher')?.getAttribute('data-role')).toBe('educator');
+  fireEvent.click(screen.getByText('▶ Play'));
+  expect(spoken[0].voice?.name).toBe('Microsoft David');
+  act(() => spoken[0].onend());
+  act(() => spoken[1].onend());
+  act(() => { vi.advanceTimersByTime(500); });
+  expect(spoken[2].text).toBe('Very well.');
+  expect(spoken[2].voice?.name).toBe('Microsoft Zira');
+});
+
+test('video: the caption marks the word being spoken, and the stage can go full screen', () => {
+  const spoken = fakeVoice() as unknown as { onboundary: (e: { name: string; charIndex: number }) => void }[];
+  const full = vi.fn(async () => undefined);
+  HTMLElement.prototype.requestFullscreen = full;
+  vi.useFakeTimers();
+  const { container } = render(<VideoPlayer lesson={play} />);
+  fireEvent.click(screen.getByText('▶ Play'));
+  act(() => spoken[0].onboundary({ name: 'word', charIndex: 6 }));
+  expect(container.querySelector('.x-cc .on')?.textContent).toBe('from');
+  fireEvent.click(screen.getByLabelText('Full screen'));
+  expect(full).toHaveBeenCalledOnce();
+});
+
+test('video: the diagram builds as the guides speak, inside its zones, with failures marked', () => {
+  const sc = play.scenes[1];
+  expect([...shown(sc, -1)]).toEqual(['app']);
+  expect([...shown(sc, 0)].sort()).toEqual(['app', 'srv']);
+  const at = place(sc);
+  const z = at.zones.cloud;
+  const s = at.parts.srv;
+  expect(s.x > z.x && s.x < z.x + z.w && s.y > z.y && s.y < z.y + z.h).toBe(true);
+  expect(at.parts.app.x).toBeLessThan(at.parts.srv.x);
+  const { container } = render(<VideoPlayer lesson={play} />);
+  fireEvent.click(screen.getByText('Next scene'));
+  // The previous scene may still be fading out, so take the newest diagram.
+  const svg = [...container.querySelectorAll('svg.x-diagram')].at(-1)!;
+  expect(svg.getAttribute('aria-label')).toBe('Diagram: APP, SRV. APP deploy SRV (fails).');
+  expect(svg.querySelectorAll('.part').length).toBe(2);
+  expect(svg.querySelector('.part.focus .part-label')?.textContent).toBe('SRV');
+  expect(svg.querySelector('.l-broken .fail')).toBeTruthy();
+  expect(svg.querySelector('.z-cloud text')?.textContent).toBe('Cloud');
+});
+
+test('video and text made in the old style ask for a new session instead of breaking', () => {
+  const old = { title: 'Old', scenes: [{ background: 'city', caption: 'C', narration: 'Once.', actors: [] }] };
+  render(<VideoPlayer lesson={old as unknown as VideoLesson} />);
+  expect(screen.getByText(/earlier style/)).toBeTruthy();
+  cleanup();
+  render(<TextView lesson={{ title: 'Old', story: ['Once'] } as unknown as TextLesson} />);
+  expect(screen.getByText(/earlier style/)).toBeTruthy();
+});
+
+test('text explainer shows the formula, comparison, before and after, and the guides talking', () => {
+  const lesson: TextLesson = {
+    title: 'Docker, explained', hook: 'Why it matters.', definition: 'A packaging tool.',
+    formula: ['App', 'Code', 'A container'],
+    analogy: { name: 'A shipping container', explanation: 'Packed once.', pairs: [{ everyday: 'Goods', technical: 'Your app' }] },
+    before: ['Drift'], after: ['Same everywhere'], steps: [{ title: 'Build', detail: 'Package it.' }],
+    scenario: ['Maya: It fails on the server.', 'Nova: Ship the environment too.'],
+    applications: [{ title: 'Web apps', detail: 'Same build everywhere.' }], key_points: ['Build once.'],
+  };
+  const guides = [{ id: 1, name: 'Maya', kind: 'mentor', emoji: '', role: 'Tech Mentor' }];
+  const { container } = render(<TextView lesson={lesson} guides={guides} />);
+  expect(screen.getByLabelText('App plus Code equals A container')).toBeTruthy();
+  expect(screen.getByText('Think of it like a shipping container')).toBeTruthy();
+  expect(screen.getByText('Drift')).toBeTruthy();
+  expect(container.querySelectorAll('.said .avatar').length).toBe(1);
 });
 
 test('voice mode works by typing when the browser has no speech', async () => {

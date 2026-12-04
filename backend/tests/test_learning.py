@@ -16,7 +16,7 @@ def rid():
     return str(uuid.uuid4())
 
 
-@pytest.mark.parametrize(("mode", "part"), [("text", "mapping"), ("voice", "segments"), ("video", "scenes")])
+@pytest.mark.parametrize(("mode", "part"), [("text", "analogy"), ("voice", "segments"), ("video", "scenes")])
 def test_lesson_modes_are_generated_once(client, session, mode, part):
     url = f"/api/sessions/{session['id']}/lessons/{mode}/"
     first = client.post(url)
@@ -26,9 +26,42 @@ def test_lesson_modes_are_generated_once(client, session, mode, part):
         call.assert_not_called()
 
 
-def test_story_uses_selected_characters(client, session):
-    story = client.post(f"/api/sessions/{session['id']}/lessons/text/").data
-    assert "Fox" in story["story"][0] and "Sword" in story["story"][1]
+def test_lessons_use_the_chosen_guides(client, session):
+    text = client.post(f"/api/sessions/{session['id']}/lessons/text/").data
+    assert text["scenario"][0].startswith("Maya:") and text["scenario"][1].startswith("Nova:")
+    video = client.post(f"/api/sessions/{session['id']}/lessons/video/").data
+    assert [(g["name"], g["role"]) for g in video["guides"]] == [("Maya", "mentor"), ("Nova", "robot")]
+
+
+def test_guides_replace_the_old_characters(client):
+    guides = client.get("/api/characters/").data
+    assert [(g["name"], g["role"]) for g in guides] == [
+        ("Maya", "Tech Mentor"),
+        ("Nova", "AI Robot"),
+        ("Arjun", "Digital Educator"),
+        ("Leo", "Tech Explorer"),
+    ]
+
+
+def test_every_line_gets_its_own_picture(client, session, monkeypatch):
+    url = f"/api/sessions/{session['id']}/pictures/"
+    post = lambda path: client.post(url + path, {"request_id": rid()}, format="json")  # noqa: E731
+    assert post("0/0/").status_code == 400  # no video yet
+    client.post(f"/api/sessions/{session['id']}/lessons/video/")
+    assert post("0/0/").status_code == 201 and post("1/2/").status_code == 201
+    assert post("0/0/").status_code == 200  # already drawn: no second charge
+    assert post("9/0/").status_code == 400 and post("0/9/").status_code == 400
+    image = client.get(url + "1/2/")
+    assert image["Content-Type"] == "image/webp" and bytes(image.content)[:4] == b"RIFF"
+    assert sorted(client.get(f"/api/sessions/{session['id']}/").data["pictures"]) == ["0:0", "1:2"]
+    monkeypatch.setattr("learning.views.PICTURES_PER_VIDEO", 2)
+    assert post("2/0/").status_code == 400
+
+
+def test_pictures_are_private(client, session, stranger):
+    client.post(f"/api/sessions/{session['id']}/lessons/video/")
+    assert stranger.get(f"/api/sessions/{session['id']}/pictures/0/0/").status_code == 404
+    assert stranger.post(f"/api/sessions/{session['id']}/pictures/0/0/", {"request_id": rid()}).status_code == 404
 
 
 def test_unknown_mode(client, session):
@@ -109,7 +142,7 @@ def test_session_validation(client, stranger):
     for body in (
         {"characters": chars[:1]},
         {"topic": topic, "characters": []},
-        {"topic": topic, "characters": chars[:6]},
+        {"topic": topic, "characters": chars[:3]},
         {"topic": private, "characters": chars[:1]},
     ):
         assert client.post("/api/sessions/", body, format="json").status_code == 400
