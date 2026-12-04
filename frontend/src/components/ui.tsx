@@ -14,7 +14,7 @@ export function Start({ title, text, busy, error, onStart }: {
     <section className="card start">
       <h2>{title}</h2>
       <p>{text}</p>
-      {busy ? <Loading text="Writing your story. This can take up to a minute." />
+      {busy ? <Loading text="Preparing your lesson. This can take up to a minute." />
         : <button onClick={onStart}>Create</button>}
       <ErrorNote text={error} />
     </section>

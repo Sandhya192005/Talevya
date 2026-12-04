@@ -44,14 +44,47 @@ export function stopSpeaking() {
   if (canSpeak()) window.speechSynthesis.cancel();
 }
 
-type SpeakOptions = { from?: number; onSentence?: (i: number) => void; onEnd?: () => void; onError?: () => void };
+export type Gender = 'male' | 'female';
 
-export function speak(text: string, { from = 0, onSentence, onEnd, onError }: SpeakOptions = {}) {
+type SpeakOptions = {
+  from?: number; pitch?: number; voiceIndex?: number;
+  /** A man's or woman's voice for the speaker, where the browser has one. */
+  gender?: Gender;
+  onSentence?: (i: number) => void; onEnd?: () => void; onError?: () => void;
+  /** Called as each word starts, where the browser reports it; charIndex is within the sentence. */
+  onWord?: (sentence: number, charIndex: number) => void;
+};
+
+const NATURAL = /natural|neural|online|google|premium|enhanced/i;
+
+// Voice names as Windows, macOS, Chrome and Edge give them.
+const FEMALE = /\b(female|woman|zira|aria|jenny|michelle|sonia|libby|maisie|natasha|clara|emma|ava|hazel|susan|samantha|karen|moira|tessa|fiona|victoria|allison|serena|heera|neerja|swara|catherine|ashley|cora|elizabeth|jane|nancy|sara|amber|ana|linda|joanna|salli|kendra|kimberly|ivy|ruth|olivia|emily)\b/i;
+const MALE = /\b(male|man|david|mark|guy|ryan|george|christopher|eric|roger|steffan|brian|andrew|davis|jason|tony|thomas|daniel|alex|fred|oliver|arthur|ravi|prabhat|madhur|liam|william|james|aaron|matthew|justin|joey|kevin|russell|connor|mitchell)\b/i;
+const isGender = (v: SpeechSynthesisVoice, g: Gender) => (g === 'female' ? FEMALE.test(v.name) : MALE.test(v.name) && !FEMALE.test(v.name));
+
+/** A different, natural-sounding voice for each speaker, starting with the one the learner chose. */
+function voiceFor(chosen: string, index?: number, gender?: Gender) {
+  const all = englishVoices();
+  const mine = all.find((v) => v.voiceURI === chosen);
+  if (gender) {
+    const natural = (v: SpeechSynthesisVoice) => Number(v === mine) * 2 + Number(NATURAL.test(v.name));
+    const matching = all.filter((v) => isGender(v, gender)).sort((a, b) => natural(b) - natural(a));
+    if (matching.length) return matching[(index ?? 0) % matching.length];
+  }
+  if (index === undefined) return mine;
+  const rest = all.filter((v) => v !== mine).sort((a, b) => Number(NATURAL.test(b.name)) - Number(NATURAL.test(a.name)));
+  const pool = mine ? [mine, ...rest] : rest;
+  return pool.length ? pool[index % pool.length] : undefined;
+}
+
+export function speak(text: string, { from = 0, pitch = 1, voiceIndex, gender, onSentence, onWord, onEnd, onError }: SpeakOptions = {}) {
   stopSpeaking();
   const mine = current;
   const parts = sentences(text);
   const narrator = getNarrator();
-  const voice = englishVoices().find((v) => v.voiceURI === narrator.voice);
+  const voice = voiceFor(narrator.voice, voiceIndex, gender);
+  // With no man's or woman's voice installed, a gentle pitch change keeps the speakers apart.
+  const tone = gender && !(voice && isGender(voice, gender)) ? (gender === 'male' ? 0.85 : 1.12) : 1;
   const fail = () => {
     if (mine !== current) return;
     stopSpeaking();
@@ -66,8 +99,12 @@ export function speak(text: string, { from = 0, onSentence, onEnd, onError }: Sp
     u.lang = voice?.lang ?? 'en-US';
     if (voice) u.voice = voice;
     u.rate = narrator.rate;
+    u.pitch = pitch * tone;
     u.onstart = () => { if (mine === current) clearTimeout(watchdog); };
     u.onend = () => next(i + 1);
+    u.onboundary = (e: { name?: string; charIndex: number }) => {
+      if (mine === current && e.name === 'word') onWord?.(i, e.charIndex);
+    };
     u.onerror = fail;
     // A device with no working voice stays silent without reporting an error.
     watchdog = setTimeout(fail, START_LIMIT_MS);

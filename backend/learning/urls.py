@@ -11,4 +11,5 @@ urlpatterns = [
     path("sessions/<int:pk>/simplify/", views.SimplifyView.as_view()),
     path("sessions/<int:pk>/diagram/", views.DiagramView.as_view()),
     path("sessions/<int:pk>/diagram/revise/", views.ReviseView.as_view()),
+    path("sessions/<int:pk>/pictures/<int:scene>/<int:line>/", views.PictureView.as_view()),
 ]

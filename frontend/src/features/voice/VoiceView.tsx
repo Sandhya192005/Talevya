@@ -189,7 +189,7 @@ export function VoiceView({ session, lesson, onMessages }: {
                 <input type="checkbox" checked={handsFree} onChange={(e) => {
                   handsFreeNow.current = e.target.checked;
                   setHandsFree(e.target.checked);
-                }} /> Hands-free: listen after each question, then continue the story
+                }} /> Hands-free: listen after each question, then carry on
               </label>
             )}
             <p className="muted small">You can also say: next, back, repeat, simpler, continue or stop.</p>

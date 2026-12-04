@@ -78,7 +78,7 @@ REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": ["rest_framework.authentication.SessionAuthentication"],
     "DEFAULT_PERMISSION_CLASSES": ["rest_framework.permissions.IsAuthenticated"],
     "DEFAULT_RENDERER_CLASSES": ["rest_framework.renderers.JSONRenderer"],
-    "DEFAULT_THROTTLE_RATES": {"ai": "60/hour", "auth": "20/minute"},
+    "DEFAULT_THROTTLE_RATES": {"ai": "60/hour", "pictures": "150/hour", "auth": "20/minute"},
     "NUM_PROXIES": 1,
     "EXCEPTION_HANDLER": "ai.errors.exception_handler",
 }
@@ -87,6 +87,7 @@ AI_PROVIDER = os.environ.get("AI_PROVIDER", "fake")
 OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "")
 OPENAI_MODEL = os.environ.get("OPENAI_MODEL") or "gpt-6.2-sol"
 OPENAI_BASE_URL = os.environ.get("OPENAI_BASE_URL") or None
+OPENAI_IMAGE_MODEL = os.environ.get("OPENAI_IMAGE_MODEL") or "gpt-image-2.6-flare"
 
 LOGGING = {
     "version": 1,

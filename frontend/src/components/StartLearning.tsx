@@ -18,7 +18,7 @@ export function StartLearning({ source, before }: {
     go(`/sessions/${s.id}`);
   });
   return (
-    <Card title="Choose your cast">
+    <Card title="Choose your guides">
       <CharacterPicker value={cast} onChange={setCast} />
       <ErrorNote text={error} />
       <button disabled={busy || !cast.length} onClick={start}>Start learning</button>

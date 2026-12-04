@@ -1,8 +1,9 @@
 import json
 
-from django.db import transaction
-from django.http import Http404
+from django.db import IntegrityError, transaction
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -11,7 +12,7 @@ from ai.jobs import run_once
 from ai.prompts import Context
 from ai.providers import get_provider
 from ai.requests import AIThrottle
-from learning.models import Character, ChatMessage, Diagram, LearningSession, Lesson
+from learning.models import Character, ChatMessage, Diagram, LearningSession, Lesson, Picture
 from learning.serializers import (
     AskSerializer,
     CharacterSerializer,
@@ -35,7 +36,7 @@ def context(session):
         title=session.title,
         parent=session.parent_title,
         source=session.source_text,
-        cast=[f"{c.emoji} {c.name}" for c in session.characters.all()],
+        cast=[f"{c.name} ({c.get_kind_display()})" for c in session.characters.all()],
     )
 
 
@@ -81,6 +82,7 @@ class SessionDetail(APIView):
         data["lessons"] = {x.mode: x.content for x in session.lessons.all()}
         data["diagrams"] = DiagramSerializer(session.diagrams.all(), many=True).data
         data["messages"] = MessageSerializer(session.messages.all(), many=True).data
+        data["pictures"] = [f"{s}:{n}" for s, n in session.pictures.values_list("scene", "line")]
         return Response(data)
 
     def delete(self, request, pk):
@@ -193,3 +195,54 @@ class ReviseView(AIView):
             lambda output: add_version(session, output, d["request"]),
         )
         return Response(result, status=201)
+
+
+PICTURES_PER_VIDEO = 16
+
+
+class PictureThrottle(AIThrottle):
+    """Pictures come in bursts of a dozen per video, so they have their own, larger allowance."""
+
+    def allow_request(self, request, view):
+        if request.method != "POST":
+            return True
+        view.throttle_scope = "pictures"
+        return super(AIThrottle, self).allow_request(request, view)
+
+
+class PictureView(APIView):
+    """The doodle for one line of the video, drawn by the AI the first time it is asked for."""
+
+    throttle_classes = [PictureThrottle]
+
+    def get(self, request, pk, scene, line):
+        picture = get_object_or_404(Picture, session=get_session(request, pk), scene=scene, line=line)
+        response = HttpResponse(bytes(picture.image), content_type="image/webp")
+        response["Cache-Control"] = "private, max-age=86400"
+        return response
+
+    def post(self, request, pk, scene, line):
+        session = get_session(request, pk)
+        video = session.lessons.filter(mode="video").first()
+        scenes = video.content.get("scenes", []) if video else []
+        lines = scenes[scene].get("lines", []) if scene < len(scenes) else []
+        description = (lines[line].get("picture") or "").strip() if line < len(lines) else ""
+        if not description:
+            raise ValidationError("This line has no picture to draw.")
+        if session.pictures.filter(scene=scene, line=line).exists():
+            return Response({"scene": scene, "line": line})
+        if session.pictures.count() >= PICTURES_PER_VIDEO:
+            raise ValidationError("This video already has all its pictures.")
+
+        def call():
+            return get_provider().make_picture(description)
+
+        def save(image):
+            try:
+                with transaction.atomic():
+                    Picture.objects.create(session=session, scene=scene, line=line, image=image)
+            except IntegrityError:
+                pass
+            return {"scene": scene, "line": line}
+
+        return Response(run_once(request.user, f"picture:{session.pk}:{scene}:{line}", call, save), status=201)
