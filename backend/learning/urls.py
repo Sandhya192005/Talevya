@@ -4,6 +4,7 @@ from learning import views
 
 urlpatterns = [
     path("characters/", views.CharacterList.as_view()),
+    path("progress/", views.ProgressView.as_view()),
     path("sessions/", views.SessionList.as_view()),
     path("sessions/<int:pk>/", views.SessionDetail.as_view()),
     path("sessions/<int:pk>/lessons/<str:mode>/", views.LessonView.as_view()),

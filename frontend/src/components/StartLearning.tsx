@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
-import type { SessionSummary } from '../api/types';
+import type { Mode, SessionSummary } from '../api/types';
 import { useAction } from '../lib/hooks';
 import { CharacterPicker } from './CharacterPicker';
 import { Card, ErrorNote } from './ui';
 
-export function StartLearning({ source, before }: {
+export function StartLearning({ source, before, mode }: {
   source: { topic: number } | { scan: number }; before?: () => Promise<unknown>;
+  /** The learning mode chosen on the dashboard, opened first. */
+  mode?: Mode;
 }) {
   const [cast, setCast] = useState<number[]>([]);
   const { busy, error, run } = useAction();
@@ -15,7 +17,7 @@ export function StartLearning({ source, before }: {
   const start = () => run(async () => {
     await before?.();
     const s = await api.post<SessionSummary>('/sessions/', { ...source, characters: cast });
-    go(`/sessions/${s.id}`);
+    go(`/sessions/${s.id}${mode ? `?mode=${mode}` : ''}`);
   });
   return (
     <Card title="Choose your guides">

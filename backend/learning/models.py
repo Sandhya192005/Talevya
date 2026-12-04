@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.db import models
 from django.db.models import Q
+from django.utils import timezone
 
 
 class Character(models.Model):
@@ -45,6 +46,8 @@ class Lesson(models.Model):
     session = models.ForeignKey(LearningSession, on_delete=models.CASCADE, related_name="lessons")
     mode = models.CharField(max_length=5, choices=[(m, m) for m in ("text", "voice", "video")])
     content = models.JSONField()
+    # Lessons made before this field existed count as made when it was added.
+    created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["session", "mode"], name="one_lesson_per_mode")]

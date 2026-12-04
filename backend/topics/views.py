@@ -35,8 +35,11 @@ def children(topic, user):
 
 class TopicList(APIView):
     def get(self, request):
-        topics = Topic.objects.visible_to(request.user).filter(parent=None)
-        return Response(TopicSerializer(topics, many=True).data)
+        topics = Topic.objects.visible_to(request.user)
+        # The search bar and dashboard want every topic at every level; the explore page wants the top level.
+        if not request.query_params.get("all"):
+            topics = topics.filter(parent=None)
+        return Response(TopicSerializer(topics[:500], many=True).data)
 
     def post(self, request):
         s = NewTopicSerializer(data=request.data)
