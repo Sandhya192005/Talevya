@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Message, Mode, Session } from '../api/types';
 import { AskPanel } from '../components/AskPanel';
+import { GuideAvatar } from '../components/Guide';
 import { ErrorNote, Loading, Start } from '../components/ui';
 import { DiagramView } from '../features/diagram/DiagramView';
 import { TextView } from '../features/text/TextView';
@@ -11,9 +12,9 @@ import { VoiceView } from '../features/voice/VoiceView';
 import { useAction, useLoad } from '../lib/hooks';
 
 const MODES: Record<Mode, [string, string]> = {
-  text: ['📖 Text', 'Read a story, then see what each part really means.'],
-  voice: ['🎧 Voice', 'Listen to a narrator and talk back.'],
-  video: ['🎬 Video', 'Watch an animated story, then explore the real architecture.'],
+  text: ['Text', 'A clear explainer: definition, a real-world comparison, before and after, and real uses.'],
+  voice: ['Voice', 'Your guides talk you through it, podcast style. Ask questions out loud.'],
+  video: ['Video', 'A short explainer video, then explore the real architecture.'],
 };
 
 export function SessionPage() {
@@ -39,7 +40,11 @@ function Learn({ initial }: { initial: Session }) {
   return (
     <main>
       <h1>{s.title}</h1>
-      <p className="muted">{s.characters.map((c) => `${c.emoji} ${c.name}`).join('  ·  ')}</p>
+      <div className="presenters">
+        {s.characters.map((c) => (
+          <span key={c.id} className="presenter"><GuideAvatar role={c.kind} size={36} /> <strong>{c.name}</strong> {c.role}</span>
+        ))}
+      </div>
       {s.source_text && <details className="card"><summary>Original scanned text</summary><p>{s.source_text}</p></details>}
       <div className="tabs" role="group" aria-label="Learning mode">
         {(Object.keys(MODES) as Mode[]).map((m) => (
@@ -50,11 +55,12 @@ function Learn({ initial }: { initial: Session }) {
       {!s.lessons[mode] && (
         <Start title={MODES[mode][0]} text={MODES[mode][1]} busy={busy} error={target === mode ? error : ''} onStart={create} />
       )}
-      {mode === 'text' && text && <TextView lesson={text} />}
+      {mode === 'text' && text && <TextView lesson={text} guides={s.characters} />}
       {mode === 'voice' && voice && <VoiceView session={s.id} lesson={voice} onMessages={onMessages} />}
       {mode === 'video' && video && (
         <>
-          <VideoPlayer lesson={video} />
+          <VideoPlayer lesson={video} session={s.id} pictures={s.pictures ?? []} onMessages={onMessages}
+            onPicture={(k) => setS((p) => ({ ...p, pictures: [...new Set([...(p.pictures ?? []), k])] }))} />
           <DiagramView session={s.id} diagrams={s.diagrams}
             onAdd={(d) => setS((p) => ({ ...p, diagrams: [...p.diagrams, d] }))} />
         </>

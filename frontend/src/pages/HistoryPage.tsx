@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom';
 import type { SessionSummary } from '../api/types';
+import { GuideAvatar } from '../components/Guide';
 import { ErrorNote, Loading } from '../components/ui';
 import { useLoad } from '../lib/hooks';
 
@@ -14,7 +15,7 @@ export function HistoryPage() {
       <div className="grid">
         {data?.map((s) => (
           <Link key={s.id} className="card tile" to={`/sessions/${s.id}`}>
-            <span className="tile-emoji" aria-hidden>{s.characters.map((c) => c.emoji).join(' ')}</span>
+            <span className="tile-guides" aria-hidden>{s.characters.map((c) => <GuideAvatar key={c.id} role={c.kind} size={36} />)}</span>
             <strong>{s.title}</strong>
             <span className="muted">{s.scan ? 'Scanned page' : 'Topic'} · {new Date(s.created_at).toLocaleDateString()}</span>
           </Link>

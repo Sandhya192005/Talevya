@@ -3,21 +3,28 @@ export type Topic = {
   id: number; title: string; description: string; emoji: string; optional: boolean; parent: number | null;
 };
 export type TopicDetail = Topic & { subtopics: Topic[]; parent_title: string; can_suggest: boolean };
-export type Character = { id: number; name: string; emoji: string; kind: string };
+export type Character = { id: number; name: string; emoji: string; kind: string; role: string };
+export type Point = { title: string; detail: string };
 export type TextLesson = {
-  title: string; story: string[]; technical_explanation: string[];
-  mapping: { element: string; emoji: string; technical: string; explanation: string }[];
-  key_points: string[]; real_world_examples: string[];
+  title: string; hook: string; definition: string; formula: string[];
+  analogy: { name: string; explanation: string; pairs: { everyday: string; technical: string }[] };
+  before: string[]; after: string[]; steps: Point[]; scenario: string[]; applications: Point[]; key_points: string[];
 };
 export type VoiceLesson = {
   title: string; technical_summary: string;
   segments: { narration: string; simpler: string; checkpoint_question: string }[];
 };
-export type Actor = { emoji: string; label: string; x: number; y: number; motion: string };
+export type Guide = { id: string; name: string; role: string };
+export type Zone = { id: string; label: string; style: string };
+export type Part = { id: string; label: string; icon: string; zone: string };
+export type Link = { source: string; target: string; label: string; style: string };
+export type Line = { speaker: string; text: string; show: string[]; focus: string; picture: string; action?: string };
+export type Check = { question: string; options: string[]; answer: number; explain: string };
 export type Scene = {
-  background: string; caption: string; narration: string; actors: Actor[]; duration_seconds: number;
+  kind: string; heading: string; caption: string; highlight: string; zones: Zone[]; parts: Part[]; links: Link[];
+  guide: string; lines: Line[]; checks?: Check[];
 };
-export type VideoLesson = { title: string; scenes: Scene[] };
+export type VideoLesson = { title: string; guides: Guide[]; scenes: Scene[] };
 export type DiagramContent = {
   title: string; summary: string;
   nodes: { id: string; label: string; kind: string; explanation: string }[];
@@ -30,7 +37,7 @@ export type SessionSummary = {
   id: number; title: string; topic: number | null; scan: number | null; characters: Character[]; created_at: string;
 };
 export type Session = SessionSummary & {
-  source_text: string; concepts: string[]; diagrams: Diagram[]; messages: Message[];
+  source_text: string; concepts: string[]; diagrams: Diagram[]; messages: Message[]; pictures?: string[];
   lessons: { text?: TextLesson; voice?: VoiceLesson; video?: VideoLesson };
 };
 export type Scan = { id: number; title: string; text: string; concepts: string[] };

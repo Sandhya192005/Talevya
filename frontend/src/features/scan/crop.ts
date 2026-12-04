@@ -25,3 +25,22 @@ export function cropToJpeg(img: HTMLImageElement, box: Box | null): Promise<Blob
   return new Promise((ok, fail) =>
     canvas.toBlob((blob) => (blob ? ok(blob) : fail(new Error('Could not prepare the picture.'))), 'image/jpeg', 0.9));
 }
+
+/** Size of the rotated canvas, kept within what phone browsers can draw. */
+export function rotatedSize(w: number, h: number) {
+  const scale = Math.min(1, 3000 / Math.max(w, h));
+  return { width: Math.round(h * scale), height: Math.round(w * scale), scale };
+}
+
+export function rotateRight(img: HTMLImageElement): Promise<Blob> {
+  const { width, height, scale } = rotatedSize(img.naturalWidth, img.naturalHeight);
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+  ctx.translate(width, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(img, 0, 0, img.naturalWidth * scale, img.naturalHeight * scale);
+  return new Promise((ok, fail) =>
+    canvas.toBlob((b) => (b ? ok(b) : fail(new Error('Could not rotate the picture.'))), 'image/jpeg', 0.95));
+}

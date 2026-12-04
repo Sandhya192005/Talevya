@@ -4,12 +4,13 @@ import type { Scan } from '../api/types';
 import { StartLearning } from '../components/StartLearning';
 import { Card, ErrorNote, Loading } from '../components/ui';
 import { Camera } from '../features/scan/Camera';
-import { boxFrom, cropToJpeg, usable, type Box } from '../features/scan/crop';
+import { boxFrom, cropToJpeg, rotateRight, usable, type Box } from '../features/scan/crop';
 import { useAction } from '../lib/hooks';
 
 export function ScanPage() {
   const [url, setUrl] = useState('');
   const [camera, setCamera] = useState(false);
+  const [cropping, setCropping] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const [scan, setScan] = useState<Scan | null>(null);
   const [text, setText] = useState('');
@@ -22,6 +23,7 @@ export function ScanPage() {
   const choose = (b: Blob) => {
     setUrl(URL.createObjectURL(b));
     setBox(null);
+    setCropping(false);
     setBad(false);
     setCamera(false);
     setScan(null);
@@ -46,6 +48,11 @@ export function ScanPage() {
         {camera ? <Camera onPhoto={choose} onClose={() => setCamera(false)} /> : (
           <div className="row">
             <button onClick={() => setCamera(true)}>📷 Use camera</button>
+            {/* Opens the phone's own camera app, which also works without HTTPS. */}
+            <label className="button ghost phone-only">Phone camera app
+              <input type="file" className="hidden-input" accept="image/jpeg,image/png,image/webp" capture="environment"
+                onChange={(e) => { const f = e.target.files?.[0]; if (f) choose(f); e.target.value = ''; }} />
+            </label>
             <label className="button ghost">Upload picture
               <input type="file" className="hidden-input" accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => { const f = e.target.files?.[0]; if (f) choose(f); e.target.value = ''; }} />
@@ -54,9 +61,17 @@ export function ScanPage() {
         )}
         {url && !camera && !bad && (
           <>
-            <p className="muted">Drag over the picture to pick one paragraph, or read the whole page.</p>
-            <div className="crop"
-              onPointerDown={(e) => { e.currentTarget.setPointerCapture(e.pointerId); from.current = at(e); setBox(null); }}
+            <div className="row">
+              <button className="ghost" aria-pressed={cropping} disabled={busy}
+                onClick={() => { setCropping(!cropping); setBox(null); }}>
+                {cropping ? 'Use whole page' : 'Pick one paragraph'}
+              </button>
+              <button className="ghost" disabled={busy}
+                onClick={() => run(async () => choose(await rotateRight(img.current!)))}>↻ Rotate</button>
+            </div>
+            {cropping && <p className="muted">Drag over the paragraph you want.</p>}
+            <div className={cropping ? 'crop on' : 'crop'}
+              onPointerDown={(e) => { if (!cropping || busy) return; e.currentTarget.setPointerCapture(e.pointerId); from.current = at(e); setBox(null); }}
               onPointerMove={(e) => { if (from.current) setBox(boxFrom(from.current, at(e))); }}
               onPointerUp={() => { from.current = null; }} onPointerCancel={() => { from.current = null; }}>
               <img ref={img} src={url} alt="Page to scan" draggable={false} onError={() => setBad(true)} />
@@ -65,7 +80,7 @@ export function ScanPage() {
               }} />}
             </div>
             {busy ? <Loading text="Reading the page…" />
-              : <button onClick={read}>{usable(box) ? 'Read selected part' : 'Read whole page'}</button>}
+              : <button disabled={cropping && !usable(box)} onClick={read}>{usable(box) ? 'Read selected part' : cropping ? 'Select a paragraph first' : 'Read whole page'}</button>}
           </>
         )}
         <ErrorNote text={bad ? 'That picture could not be opened. Use JPEG, PNG or WebP.' : error} />
