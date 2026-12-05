@@ -7,7 +7,7 @@ import { useAction, useLoad } from '../lib/hooks';
 
 const LEVELS: { id: Level; name: string; text: string }[] = [
   { id: 'beginner', name: 'Beginner', text: 'New to this. Keep it simple.' },
-  { id: 'intermediate', name: 'Intermediate', text: 'I know the basics.' },
+  { id: 'intermediate', name: 'Moderate', text: 'I know the basics.' },
   { id: 'advanced', name: 'Advanced', text: 'Show me the details.' },
 ];
 const MAX_INTERESTS = 12;

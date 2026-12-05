@@ -564,7 +564,7 @@ test('profile: edit your details, save them, and the top bar follows', async () 
   fireEvent.click(screen.getByRole('button', { name: /Edit profile/ }));
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sandy R' } });
   fireEvent.change(screen.getByLabelText('What you do'), { target: { value: 'Student' } });
-  fireEvent.click(screen.getByLabelText(/Intermediate/));
+  fireEvent.click(screen.getByLabelText(/Moderate/));
   fireEvent.click(await screen.findByRole('button', { name: 'Add Docker' }));
   fireEvent.click(screen.getByRole('button', { name: 'Colour #0d9488' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
@@ -595,4 +595,29 @@ test('my progress: overall gauge, weekly report, active goals and recommendation
   expect(screen.getByRole('link', { name: 'Continue' }).getAttribute('href')).toBe('/sessions/5?mode=video');
   const start = await screen.findAllByRole('link', { name: 'Start module' });
   expect(start.map((a) => a.getAttribute('href'))).toEqual(['/topics/2']);
+});
+
+test('lesson page: switching difficulty asks for a lesson at that level and keeps the others', async () => {
+  const base = { id: 5, title: 'Docker', topic: 1, scan: null, characters: [], created_at: '2026-12-01T10:00:00Z',
+    source_text: '', concepts: [], diagrams: [], messages: [], pictures: [] };
+  const beginner = { ...base, level: 'beginner', made: { beginner: [], intermediate: [], advanced: ['text'] }, lessons: {} };
+  const advanced = { ...beginner, level: 'advanced', lessons: { text: { title: 'Docker internals' } } };
+  server({ '/sessions/5/': beginner });
+  const patches: unknown[] = [];
+  const fallback = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') { patches.push(JSON.parse(String(init.body))); return json(200, advanced); }
+    return fallback(url, init);
+  });
+  at('/sessions/5');
+  render(<App />);
+  const group = await screen.findByRole('group', { name: 'Difficulty level' });
+  expect(within(group).getByRole('button', { name: 'Beginner' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('heading', { name: 'Text · Beginner' })).toBeTruthy();
+  // The advanced text lesson is already made, so it is marked ready.
+  expect(within(group).getByLabelText('Advanced text lesson ready')).toBeTruthy();
+  fireEvent.click(within(group).getByRole('button', { name: /Advanced/ }));
+  await waitFor(() => expect(patches).toEqual([{ level: 'advanced' }]));
+  expect((await screen.findAllByText('Docker internals')).length).toBeGreaterThan(0);
+  expect(within(group).getByRole('button', { name: /Advanced/ }).getAttribute('aria-pressed')).toBe('true');
 });

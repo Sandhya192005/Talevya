@@ -179,3 +179,14 @@ def test_video_schema_is_accepted_by_the_sdk(make):
     data = FakeProvider().VideoLesson(CTX).model_dump()
     provider, sent = make((200, text(data)))
     assert provider.generate_json(schemas.VideoLesson, "q", CTX).model_dump() == data
+
+
+def test_the_level_changes_what_the_ai_is_asked_for():
+    from ai import prompts
+
+    asked = {lv: prompts.lesson(prompts.Context(title="Docker", level=lv), "text") for lv in prompts.LEVELS}
+    assert "everyday words" in asked["beginner"] and "avoid acronyms" in asked["beginner"]
+    assert "commands, files or settings" in asked["intermediate"]
+    assert "trade-offs" in asked["advanced"] and "failure modes" in asked["advanced"]
+    assert len(set(asked.values())) == 3
+    assert "Learner level" not in prompts.lesson(prompts.Context(title="Docker"), "text")
