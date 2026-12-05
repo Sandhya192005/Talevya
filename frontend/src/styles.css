@@ -734,11 +734,6 @@ main.dash { max-width: 1240px; padding: 0 0 24px; }
 .auth-pass input { flex: 1; padding-right: 72px; }
 .auth-eye { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: 0; background: #f1f5f9; color: #0f766e; border-radius: 10px; padding: 6px 10px; font-size: .8rem; font-weight: 700; }
 .auth-eye:hover { background: #ccfbf1; }
-.auth-strength { display: flex; align-items: center; gap: 10px; font-size: .8rem; color: #475569; font-weight: 600; }
-.auth-strength .bars { display: flex; gap: 4px; }
-.auth-strength i { width: 28px; height: 5px; border-radius: 99px; background: #e2e8f0; transition: background .2s; }
-.auth-strength.s1 i.on { background: #ef4444; } .auth-strength.s2 i.on { background: #f59e0b; }
-.auth-strength.s3 i.on { background: #14b8a6; } .auth-strength.s4 i.on { background: #0f766e; }
 @keyframes auth-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
 @media (max-width: 560px) { .auth-ask { display: none; } }
 @media (prefers-reduced-motion: reduce) { .auth-thumb, .auth-head, .auth-perks { transition: none; animation: none; } }
