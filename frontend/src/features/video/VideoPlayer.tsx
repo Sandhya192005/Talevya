@@ -18,7 +18,7 @@ const WORD_MS = 380;
 const key = (scene: number, line: number) => `${scene}:${line}`;
 
 /** Draws the doodle for each line in the background, two at a time, in the order they will be watched. */
-function usePictures(session: number | undefined, lesson: VideoLesson, pictures: string[], onPicture?: (k: string) => void) {
+function usePictures(session: number | undefined, lesson: VideoLesson, pictures: string[], onPicture?: (k: string) => void, level?: string) {
   const wanted = useMemo(() => lesson.scenes.flatMap((s, i) => s.lines.map((l, j) => (l.picture?.trim() ? key(i, j) : '')))
     .filter(Boolean).slice(0, MAX_PICTURES), [lesson]);
   const have = useRef(pictures);
@@ -38,7 +38,7 @@ function usePictures(session: number | undefined, lesson: VideoLesson, pictures:
         const k = queue.shift()!;
         const [s, l] = k.split(':');
         try {
-          await api.post(`/sessions/${session}/pictures/${s}/${l}/`, { request_id: newId() });
+          await api.post(`/sessions/${session}/pictures/${s}/${l}/${atLevel(level)}`, { request_id: newId() });
           if (alive) report.current?.(k);
         } catch {
           failed.push(k);
@@ -51,7 +51,7 @@ function usePictures(session: number | undefined, lesson: VideoLesson, pictures:
       if (alive) setState({ busy: false, failed });
     })();
     return () => { alive = false; };
-  }, [session, wanted, round]);
+  }, [session, wanted, round, level]);
 
   const drawn = wanted.filter((k) => pictures.includes(k)).length;
   return { ...state, drawn, total: wanted.length, retry: () => setRound((r) => r + 1) };
@@ -60,7 +60,11 @@ function usePictures(session: number | undefined, lesson: VideoLesson, pictures:
 type Props = {
   lesson: VideoLesson; session?: number; pictures?: string[]; onPicture?: (k: string) => void;
   onMessages?: (added: Message[]) => void;
+  /** The difficulty level of this video; its pictures are drawn for that level. */
+  level?: string;
 };
+
+const atLevel = (level?: string) => (level ? `?level=${level}` : '');
 
 /** Where the lesson is paused for the learner: a quick check after a scene, or a raised hand. */
 type Stop = { kind: 'quiz'; scene: number; picked: number } | { kind: 'hand'; question: string; reply: string };
@@ -77,7 +81,7 @@ export function VideoPlayer(props: Props) {
   return <Player {...props} />;
 }
 
-function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props) {
+function Player({ lesson, session, pictures = [], onPicture, onMessages, level }: Props) {
   const starts = useMemo(() => sceneStarts(lesson), [lesson]);
   const total = lesson.scenes.reduce((n, s) => n + s.lines.length, 0);
   const before = useMemo(() => lesson.scenes.map((_, i) => lesson.scenes.slice(0, i).reduce((n, s) => n + s.lines.length, 0)), [lesson]);
@@ -94,7 +98,7 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
   const asking = useAction();
   const stage = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion() ?? false;
-  const drawing = usePictures(session, lesson, pictures, onPicture);
+  const drawing = usePictures(session, lesson, pictures, onPicture, level);
 
   const scene = lesson.scenes[at.scene];
   const line = scene.lines[at.line];
@@ -233,7 +237,7 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
   const spoken = following && cursor.sentence >= 0 ? sentences(line.text)[cursor.sentence] ?? line.text : line.text;
   const words = spoken.split(/\s+/).filter(Boolean);
   const current = following ? Math.min(cursor.word, words.length - 1) : -1;
-  const picture = session !== undefined && pictures.includes(lineKey) ? `/api/sessions/${session}/pictures/${at.scene}/${at.line}/` : undefined;
+  const picture = session !== undefined && pictures.includes(lineKey) ? `/api/sessions/${session}/pictures/${at.scene}/${at.line}/${atLevel(level)}` : undefined;
   const waiting = !picture && drawing.busy && !!line.picture?.trim();
   const draws = playing && pose === 'draw' && !reduced;
   const score = Object.values(answers).filter(Boolean).length;

@@ -61,12 +61,31 @@ LESSON_TASKS = {
 }
 
 
+# Each level changes vocabulary, depth, examples and questions, so the same topic reads clearly differently.
+LEVELS = {
+    "beginner": "Learner level: BEGINNER, new to technology. Assume no technical background. Use everyday words "
+    "and short sentences. Explain every technical term in plain words the first time it appears, and avoid "
+    "acronyms, commands and code. Teach only the core idea and the most common way it is used, and lean on the "
+    "real-world comparison. Questions check that the basic idea is understood.",
+    "intermediate": "Learner level: MODERATE, knows computer and command-line basics. Use the correct "
+    "technical terms with a short reminder of what they mean. Explain how the parts work together and why. "
+    "Mention the real commands, files or settings people use where they help. Questions ask the learner to apply "
+    "the idea to a realistic situation.",
+    "advanced": "Learner level: ADVANCED, a working engineer. Skip the basics and keep any comparison brief. Go "
+    "into internals, trade-offs, limits, failure modes, performance, security and best practices. Name the real "
+    "tools, commands, flags and configuration. Examples are production situations. Questions test "
+    "troubleshooting and design decisions.",
+}
+LEVEL_RULE = "Match vocabulary, depth, examples and questions to this level throughout."
+
+
 @dataclass
 class Context:
     title: str
     parent: str = ""
     source: str = ""
     cast: list[str] = field(default_factory=list)
+    level: str = ""
 
 
 def tag(name, text):
@@ -80,6 +99,8 @@ def describe(ctx):
         parts.append(tag("guides", ", ".join(ctx.cast)))
     if ctx.source:
         parts.append("Teach what this scanned text says:\n" + tag("source", ctx.source))
+    if ctx.level in LEVELS:
+        parts.append(f"{LEVELS[ctx.level]} {LEVEL_RULE}")
     return "\n".join(parts)
 
 

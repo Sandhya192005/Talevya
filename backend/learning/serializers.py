@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from learning.models import Character, ChatMessage, Diagram, LearningSession
+from learning.models import Character, ChatMessage, Diagram, LearningSession, Level
 from scans.models import Scan
 from topics.models import Topic
 
@@ -31,7 +31,7 @@ class SessionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = LearningSession
-        fields = ["id", "title", "topic", "scan", "characters", "created_at", "modes"]
+        fields = ["id", "title", "topic", "scan", "characters", "level", "created_at", "modes"]
 
     def get_modes(self, obj):
         """The lesson modes already made for this session, to show how far the learner has got."""
@@ -42,6 +42,7 @@ class NewSessionSerializer(serializers.Serializer):
     topic = serializers.PrimaryKeyRelatedField(queryset=Topic.objects.none(), required=False)
     scan = serializers.PrimaryKeyRelatedField(queryset=Scan.objects.none(), required=False)
     characters = serializers.PrimaryKeyRelatedField(queryset=Character.objects.all(), many=True, allow_empty=False)
+    level = serializers.ChoiceField(choices=Level.choices, required=False)
 
     def __init__(self, *args, user, **kwargs):
         super().__init__(*args, **kwargs)
@@ -57,6 +58,10 @@ class NewSessionSerializer(serializers.Serializer):
         if ("topic" in data) == ("scan" in data):
             raise serializers.ValidationError("Choose either a topic or a scan.")
         return data
+
+
+class LevelSerializer(serializers.Serializer):
+    level = serializers.ChoiceField(choices=Level.choices)
 
 
 class AskSerializer(serializers.Serializer):

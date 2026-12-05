@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api/client';
-import { asMode, type Message, type Mode, type Session } from '../api/types';
+import { asMode, type Level, type Message, type Mode, type Session } from '../api/types';
 import { AskPanel } from '../components/AskPanel';
 import { GuideAvatar } from '../components/Guide';
 import { ErrorNote, Loading, Start } from '../components/ui';
@@ -16,6 +16,35 @@ const MODES: Record<Mode, [string, string]> = {
   voice: ['Voice', 'Your guides talk you through it, podcast style. Ask questions out loud.'],
   video: ['Video', 'A short explainer video, then explore the real architecture.'],
 };
+
+const LEVELS: Record<Level, [string, string]> = {
+  beginner: ['Beginner', 'Everyday words, no jargon, just the core idea.'],
+  intermediate: ['Moderate', 'Real terms, how the parts work together, common commands.'],
+  advanced: ['Advanced', 'Internals, trade-offs, failure modes and production practice.'],
+};
+
+/** Each level asks the AI for a different lesson; lessons already made at a level are kept for comparing. */
+function LevelPicker({ level, mode, made, busy, onPick }: {
+  level: Level; mode: Mode; made: Session['made']; busy: boolean; onPick: (l: Level) => void;
+}) {
+  return (
+    <div className="level-picker">
+      <div className="level-row" role="group" aria-label="Difficulty level">
+        <span className="level-label">Difficulty</span>
+        {(Object.keys(LEVELS) as Level[]).map((l) => {
+          const ready = made?.[l]?.includes(mode);
+          return (
+            <button key={l} type="button" aria-pressed={l === level} disabled={busy} className={l === level ? 'level on' : 'level'}
+              title={LEVELS[l][1]} onClick={() => l !== level && onPick(l)}>
+              {LEVELS[l][0]}{ready && <span className="level-ready" aria-label={`${LEVELS[l][0]} ${mode} lesson ready`}> ✓</span>}
+            </button>
+          );
+        })}
+      </div>
+      <p className="level-hint">{LEVELS[level][1]} Switch level to get a lesson written for it; ✓ marks levels already made, so you can compare.</p>
+    </div>
+  );
+}
 
 export function SessionPage() {
   const { id } = useParams();
@@ -34,7 +63,16 @@ function Learn({ initial, start }: { initial: Session; start: Mode }) {
   const create = () => run(async () => {
     setTarget(mode);
     const lesson = await api.post<Session['lessons'][Mode]>(`/sessions/${s.id}/lessons/${mode}/`);
-    setS((p) => ({ ...p, lessons: { ...p.lessons, [mode]: lesson } }));
+    setS((p) => {
+      const at = p.level ?? 'intermediate';
+      const made = { ...p.made, [at]: [...new Set([...(p.made?.[at] ?? []), mode])] };
+      return { ...p, lessons: { ...p.lessons, [mode]: lesson }, made };
+    });
+  });
+  const switching = useAction();
+  const level: Level = s.level ?? 'intermediate';
+  const pickLevel = (l: Level) => switching.run(async () => {
+    setS(await api.patch<Session>(`/sessions/${s.id}/`, { level: l }));
   });
   const onMessages = (added: Message[]) => setS((p) => ({ ...p, messages: [...p.messages, ...added] }));
   const { text, voice, video } = s.lessons;
@@ -53,14 +91,16 @@ function Learn({ initial, start }: { initial: Session; start: Mode }) {
             onClick={() => setMode(m)}>{MODES[m][0]}</button>
         ))}
       </div>
+      <LevelPicker level={level} mode={mode} made={s.made} busy={busy || switching.busy} onPick={pickLevel} />
+      {switching.error && <p className="error" role="alert">{switching.error}</p>}
       {!s.lessons[mode] && (
-        <Start title={MODES[mode][0]} text={MODES[mode][1]} busy={busy} error={target === mode ? error : ''} onStart={create} />
+        <Start title={`${MODES[mode][0]} · ${LEVELS[level][0]}`} text={MODES[mode][1]} busy={busy} error={target === mode ? error : ''} onStart={create} />
       )}
-      {mode === 'text' && text && <TextView lesson={text} guides={s.characters} />}
-      {mode === 'voice' && voice && <VoiceView session={s.id} lesson={voice} onMessages={onMessages} />}
+      {mode === 'text' && text && <TextView key={level} lesson={text} guides={s.characters} />}
+      {mode === 'voice' && voice && <VoiceView key={level} session={s.id} lesson={voice} onMessages={onMessages} />}
       {mode === 'video' && video && (
         <>
-          <VideoPlayer lesson={video} session={s.id} pictures={s.pictures ?? []} onMessages={onMessages}
+          <VideoPlayer key={level} level={level} lesson={video} session={s.id} pictures={s.pictures ?? []} onMessages={onMessages}
             onPicture={(k) => setS((p) => ({ ...p, pictures: [...new Set([...(p.pictures ?? []), k])] }))} />
           <DiagramView session={s.id} diagrams={s.diagrams}
             onAdd={(d) => setS((p) => ({ ...p, diagrams: [...p.diagrams, d] }))} />

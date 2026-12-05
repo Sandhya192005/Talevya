@@ -162,10 +162,11 @@ class FakeProvider:
 
     def TextLesson(self, ctx):
         t = ctx.title
+        label = f"Sample {ctx.level} lesson" if ctx.level else "Sample content"
         a, b = (g.split(" (")[0] for g in self._guides(ctx))
         return schemas.TextLesson(
             title=f"{t}, explained",
-            hook=f"(Sample content) {t} solves a problem every team meets sooner or later.",
+            hook=f"({label}) {t} solves a problem every team meets sooner or later.",
             definition=f"{t} is explained here in full when real AI is enabled.",
             formula=["Your code", "Its settings", "Its dependencies", f"{t}"],
             analogy=schemas.Analogy(

@@ -42,7 +42,7 @@ export type Mode = 'text' | 'voice' | 'video';
 export const asMode = (v: string | null): Mode | undefined => (v === 'text' || v === 'voice' || v === 'video' ? v : undefined);
 export type SessionSummary = {
   id: number; title: string; topic: number | null; scan: number | null; characters: Character[]; created_at: string;
-  modes?: Mode[];
+  modes?: Mode[]; level?: Level;
 };
 export type Progress = {
   topics_started: number; topics_completed: number; lessons: number; questions: number; streak: number; points: number;
@@ -52,5 +52,7 @@ export type Progress = {
 export type Session = SessionSummary & {
   source_text: string; concepts: string[]; diagrams: Diagram[]; messages: Message[]; pictures?: string[];
   lessons: { text?: TextLesson; voice?: VoiceLesson; video?: VideoLesson };
+  /** The modes already made at each level. */
+  made?: Partial<Record<Level, Mode[]>>;
 };
 export type Scan = { id: number; title: string; text: string; concepts: string[] };
