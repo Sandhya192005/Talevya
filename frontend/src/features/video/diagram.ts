@@ -1,5 +1,5 @@
 import { graphlib, layout } from '@dagrejs/dagre';
-import type { Link, Scene } from '../../api/types';
+import type { Link, Part, Scene } from '../../api/types';
 
 export const TILE = 64;
 const LABEL_BELOW = 24;
@@ -89,4 +89,50 @@ export function describe(scene: Scene) {
   const name = (id: string) => scene.parts.find((p) => p.id === id)?.label ?? id;
   const links = scene.links.map((l) => `${name(l.source)} ${l.label || 'to'} ${name(l.target)}${l.style === 'broken' ? ' (fails)' : ''}`);
   return `Diagram: ${scene.parts.map((p) => p.label).join(', ')}. ${links.join('; ')}.`;
+}
+
+const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9+#]+/g, ' ').trim().split(' ').filter(Boolean);
+/** A word and its simple plural or singular, so "containers" names a "Container". */
+const forms = (w: string) => [w, `${w}s`, `${w}es`, w.endsWith('y') ? `${w.slice(0, -1)}ies` : '', w.endsWith('s') ? w.slice(0, -1) : ''];
+const has = (text: string[], phrase: string[]) => text.some((_, i) =>
+  phrase.every((w, j) => (j === phrase.length - 1 ? forms(w).includes(text[i + j]) : text[i + j] === w)));
+
+/** A label's words without a trailing number, so "Container 1" and "Container 2" are both containers. */
+const labelWords = (label: string) => {
+  const w = words(label);
+  while (w.length > 1 && /^\d+$/.test(w[w.length - 1])) w.pop();
+  return w;
+};
+
+/**
+ * The parts a line is about, so the highlight follows what is said. A part counts when the sentence names its
+ * label, or the main (last) word of it when no other part's label ends the same way: "the engine" names
+ * "Docker Engine", but "Docker" alone does not, as it is usually just the topic. Parts that have not appeared
+ * yet are left alone, so the diagram still builds in order. When the sentence names no visible part, the
+ * AI's focus is used.
+ */
+export function highlighted(scene: Scene, line: number): Set<string> {
+  const l = scene.lines[line];
+  if (!l) return new Set();
+  const text = words(l.text);
+  const main = (label: string) => labelWords(label).at(-1) ?? '';
+  const counts = new Map<string, number>();
+  scene.parts.forEach((p) => counts.set(main(p.label), (counts.get(main(p.label)) ?? 0) + 1));
+  const visible = shown(scene, line);
+  const named = scene.parts.filter((p) => {
+    if (!visible.has(p.id)) return false;
+    const label = labelWords(p.label);
+    if (label.length && has(text, label)) return true;
+    const word = main(p.label);
+    return label.length > 1 && word.length >= 4 && counts.get(word) === 1 && has(text, [word]);
+  });
+  // Two boxes with the same name (a laptop before and after): when the sentence says just one ("your laptop",
+  // not "containers"), the AI's focus says which one is meant.
+  const pick = named.find((p) => p.id === l.focus);
+  const word = pick ? main(pick.label) : '';
+  const plural = !!word && forms(word).slice(1).some((f) => f && f !== word && text.includes(f));
+  const chosen = plural ? undefined : pick;
+  const same = (p: Part) => chosen && p !== chosen && labelWords(p.label).join(' ') === labelWords(chosen.label).join(' ');
+  if (named.length) return new Set(named.filter((p) => !same(p)).map((p) => p.id));
+  return new Set(scene.parts.some((p) => p.id === l.focus) ? [l.focus] : []);
 }

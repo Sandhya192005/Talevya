@@ -1,7 +1,7 @@
 import { motion } from 'framer-motion';
 import { useMemo } from 'react';
 import type { Scene } from '../../api/types';
-import { describe, family, place, shown, TILE } from './diagram';
+import { describe, family, highlighted, place, shown, TILE } from './diagram';
 import { Icon } from './icons';
 
 const FAMILIES: Record<string, [string, string]> = {
@@ -20,15 +20,17 @@ const EASE = [0.2, 0, 0, 1] as const;
  */
 export function SceneDiagram({ scene, line, reduced }: { scene: Scene; line: number; reduced: boolean }) {
   const at = useMemo(() => place(scene), [scene]);
-  const on = shown(scene, line);
-  const focus = scene.lines[line]?.focus ?? '';
+  const hot = highlighted(scene, line);
+  // A part being talked about is always on screen, even if the script forgot to bring it in.
+  const on = new Set([...shown(scene, line), ...hot]);
+  const named = scene.parts.filter((p) => hot.has(p.id)).map((p) => p.label);
   const { box } = at;
   const appear = (delay = 0) => (reduced ? { initial: false as const } : {
     initial: { opacity: 0, scale: 0.6 }, animate: { opacity: 1, scale: 1 }, transition: { duration: 0.55, delay, ease: EASE },
   });
   return (
     <svg className="x-diagram" viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} preserveAspectRatio="xMidYMid meet"
-      role="img" aria-label={describe(scene)}>
+      role="img" aria-label={`${describe(scene)}${named.length ? ` Highlighted: ${named.join(', ')}.` : ''}`}>
       <defs>
         {Object.entries(FAMILIES).map(([f, [top, bottom]]) => (
           <linearGradient key={f} id={`tile-${f}`} x1="0" y1="0" x2="0.4" y2="1">
@@ -66,7 +68,7 @@ export function SceneDiagram({ scene, line, reduced }: { scene: Scene; line: num
         if (!on.has(l.source) || !on.has(l.target)) return null;
         const broken = l.style === 'broken';
         return (
-          <g key={i} className={`link l-${l.style}`}>
+          <g key={i} className={`link l-${l.style}${hot.size ? (hot.has(l.source) && hot.has(l.target) ? ' hot' : ' dim') : ''}`}>
             <motion.path d={l.d} markerEnd={broken ? 'url(#arrow-bad)' : 'url(#arrow)'}
               markerStart={l.style === 'sync' ? 'url(#arrow)' : undefined}
               initial={reduced ? false : { pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.8, ease: EASE }} />
@@ -98,9 +100,9 @@ export function SceneDiagram({ scene, line, reduced }: { scene: Scene; line: num
         const left = x - TILE / 2;
         const top = y - TILE / 2;
         return (
-          <motion.g key={p.id} className={p.id === focus ? 'part focus' : 'part'} {...appear(i * 0.05)}
+          <motion.g key={p.id} className={hot.has(p.id) ? 'part focus' : hot.size ? 'part dim' : 'part'} {...appear(i * 0.05)}
             style={{ transformOrigin: `${x}px ${y}px` }}>
-            {p.id === focus && <rect className="halo" x={left - 7} y={top - 7} width={TILE + 14} height={TILE + 14} rx="22" />}
+            {hot.has(p.id) && <rect className="halo" x={left - 7} y={top - 7} width={TILE + 14} height={TILE + 14} rx="22" />}
             <rect className="plinth" x={left + 3} y={top + 7} width={TILE} height={TILE} rx="16" />
             <rect x={left} y={top} width={TILE} height={TILE} rx="16" fill={`url(#tile-${family(p.icon)})`} filter="url(#lift)" />
             <rect className="gloss" x={left + 5} y={top + 4} width={TILE - 10} height={TILE / 2.6} rx="11" />

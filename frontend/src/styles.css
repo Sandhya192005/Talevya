@@ -703,3 +703,9 @@ main.dash { max-width: 1240px; padding: 0 0 24px; }
 .quiz-review li.wrong { background: #fef2f2; }
 .quiz-review p { margin: 2px 0; }
 .search-area { color: var(--muted); font-weight: 400; font-size: .88em; }
+/* Parts not being talked about step back so the highlighted ones stand out. */
+.x-diagram .part, .x-diagram .link { transition: opacity .35s, filter .35s; }
+/* A filter, not opacity: the pop-in animation sets the part's opacity itself. */
+.x-diagram .part.dim { filter: grayscale(.7) opacity(.4); }
+.x-diagram .link.dim { opacity: .35; }
+.x-diagram .link.hot path { stroke-width: 3.6; stroke: #f59e0b; }
