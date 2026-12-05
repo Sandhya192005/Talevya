@@ -246,7 +246,9 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages, level }
         <div className="x-frame" role="group" aria-label={`Scene ${at.scene + 1} of ${lesson.scenes.length}: ${scene.heading}`}>
           <div className="x-head">
             <span className="x-kind">{KINDS[scene.kind] ?? ''}</span>
-            <h3><span className="marker">{scene.heading}</span></h3>
+            <h3 className={scene.heading.length > 48 ? 'longer' : scene.heading.length > 32 ? 'long' : undefined}>
+              <span className="marker">{scene.heading}</span>
+            </h3>
             {(scene.highlight || scene.caption) && <p className="x-caption">{scene.highlight || scene.caption}</p>}
           </div>
           <div className="x-card">
@@ -257,9 +259,20 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages, level }
                   animate={{ opacity: 1, clipPath: 'inset(0 0% 0 0)', scale: reduced ? 1 : 1.05 }} exit={{ opacity: 0 }}
                   transition={{ opacity: { duration: 0.45 }, clipPath: { duration: 2.2, ease: 'easeInOut' }, scale: { duration: 9, ease: 'linear' } }} />
               ) : (
-                <motion.div key={`d${at.scene}`} className="x-fallback" initial={reduced ? false : { opacity: 0 }}
+                <motion.div key={`d${at.scene}`} className={hasDiagram ? 'x-fallback' : 'x-fallback plain'} initial={reduced ? false : { opacity: 0 }}
                   animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4 }}>
-                  <SceneDiagram scene={scene} line={at.line} reduced={reduced} />
+                  {hasDiagram ? <SceneDiagram scene={scene} line={at.line} reduced={reduced} topic={lesson.title} /> : (
+                    // Title and takeaway scenes often have nothing to draw: show the idea itself, big and clear.
+                    <div className={`x-titlecard ${scene.kind}`}>
+                      <span className="x-titlecard-icon" aria-hidden>{scene.kind === 'summary' ? '✓' : scene.kind === 'title' ? '▶' : '✦'}</span>
+                      <p className="x-titlecard-main">
+                        {scene.kind === 'title' ? lesson.title : scene.highlight || scene.caption || scene.heading}
+                      </p>
+                      {scene.kind === 'title' && (
+                        <p className="x-titlecard-sub">with {lesson.guides.map((g) => g.name).join(' and ')}</p>
+                      )}
+                    </div>
+                  )}
                 </motion.div>
               )}
             </AnimatePresence>
