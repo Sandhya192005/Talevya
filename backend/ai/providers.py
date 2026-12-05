@@ -227,9 +227,7 @@ class FakeProvider:
             guides.append(schemas.Guide(id=f"g{i + 1}", name=name, role=roles.get(role.rstrip(")"), "mentor")))
         ids = {g.id for g in guides}
 
-        def scene(
-            kind, heading, guide, lines, zones=(), parts=(), links=(), caption="", highlight="", act="", check=None
-        ):
+        def scene(kind, heading, guide, lines, zones=(), parts=(), links=(), caption="", highlight="", act=""):
             return schemas.Scene(
                 kind=kind,
                 heading=heading,
@@ -250,9 +248,6 @@ class FakeProvider:
                     )
                     for j, (_, tx, show, focus) in enumerate(lines)
                 ],
-                checks=[schemas.Check(question=check[0], options=list(check[1]), answer=check[2], explain=check[3])]
-                if check
-                else [],
             )
 
         return schemas.VideoLesson(
@@ -305,12 +300,6 @@ class FakeProvider:
                     ],
                     caption="It worked on my machine",
                     act="043",
-                    check=(
-                        "Why did the app break on the server?",
-                        ["The code had a typo", "The server had different versions", "The laptop was too slow"],
-                        1,
-                        "The code was fine. The server simply had different versions of what the app depends on.",
-                    ),
                 ),
                 scene(
                     "diagram",
@@ -337,12 +326,6 @@ class FakeProvider:
                     ],
                     caption="App + Code + Dependencies = Image",
                     act="012",
-                    check=(
-                        "What goes into an image?",
-                        ["Only your code", "Code, libraries and settings", "The whole server"],
-                        1,
-                        "An image packs your code together with its libraries and settings, so nothing is missing.",
-                    ),
                 ),
                 scene(
                     "analogy",
@@ -421,6 +404,41 @@ class FakeProvider:
                     highlight="Build once, run anywhere",
                     act="05",
                 ),
+            ],
+            quiz=[
+                schemas.Check(question=q, options=list(opts), answer=a, explain=why)
+                for q, opts, a, why in (
+                    (
+                        "Why did the app break on the server?",
+                        ["The code had a typo", "The server had different versions", "The laptop was too slow"],
+                        1,
+                        "The code was fine. The server simply had different versions of what the app depends on.",
+                    ),
+                    (
+                        "What goes into an image?",
+                        ["Only your code", "Code, libraries and settings", "The whole server"],
+                        1,
+                        "An image packs your code together with its libraries and settings, so nothing is missing.",
+                    ),
+                    (
+                        "What is a running image called?",
+                        ["A container", "A server", "A library"],
+                        0,
+                        "Starting an image gives you a container: the app actually running.",
+                    ),
+                    (
+                        "In the shipping comparison, what plays the part of the container ship?",
+                        ["Your code", "The image", "Any server that runs it"],
+                        2,
+                        "Like a ship carrying any container, any server can run the same image.",
+                    ),
+                    (
+                        f"What is the main promise of {t}?",
+                        ["Faster laptops", "Build once, run anywhere", "No more code reviews"],
+                        1,
+                        "The same package behaves the same on every machine, from your laptop to the cloud.",
+                    ),
+                )
             ],
         )
 

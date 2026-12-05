@@ -190,39 +190,47 @@ test('video: the chosen teacher moves between the board and the learner as they 
   expect(container.querySelector('.teacher.pose-ask')).toBeTruthy();
 });
 
-test('video: the teacher stops to check understanding, reacts to the answer and keeps score', async () => {
+const fiveQuestions = ['One', 'Two', 'Three', 'Four', 'Five'].map((n) => ({
+  question: `Question ${n}?`, options: [`${n} wrong`, `${n} right`], answer: 1, explain: `Because ${n}.` }));
+
+test('video: plays through without stopping, then the quiz follows', async () => {
   vi.useFakeTimers();
-  const { container } = render(<VideoPlayer lesson={quiz} />);
+  const lesson = { ...quiz, quiz: fiveQuestions };
+  const { container } = render(<VideoPlayer lesson={lesson} />);
+  expect(screen.getByText(/a 5-question quiz follows the video/)).toBeTruthy();
   fireEvent.click(screen.getByText('▶ Play'));
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  // The lesson waits on the question instead of moving to scene 2.
-  expect(screen.getByText('What does Docker ship?')).toBeTruthy();
-  expect(screen.getByText('▶ Play')).toBeTruthy();
-  expect(container.querySelector('.x-cc')).toBeNull();
-  await act(() => vi.advanceTimersByTimeAsync(10000));
-  expect(screen.getByText('Scene 1 of 2')).toBeTruthy();
-  fireEvent.click(screen.getByText('Servers'));
-  expect(screen.getByText('Not quite.')).toBeTruthy();
-  expect(screen.getByText('Containers').className).toContain('right');
-  expect(screen.getByText('Servers').className).toContain('wrong');
-  expect(container.querySelector('.teacher.pose-explain')).toBeTruthy();
-  expect(screen.getByText('Quick checks: 0 of 1 right')).toBeTruthy();
-  fireEvent.click(screen.getByText('Continue the lesson'));
+  for (let i = 0; i < 6; i++) await act(() => vi.advanceTimersByTimeAsync(4000));
+  // No question interrupted the video; it reached the end and the quiz appeared.
+  expect(screen.queryByText('What does Docker ship?')).toBeNull();
   expect(screen.getByText('Scene 2 of 2')).toBeTruthy();
-  expect(screen.getByText('⏸ Pause')).toBeTruthy();
+  expect(screen.getByText('↻ Watch again')).toBeTruthy();
+  expect(screen.getByText('Quiz · Question 1 of 5')).toBeTruthy();
+  expect(container.querySelector('.teacher.pose-cheer')).toBeTruthy();
 });
 
-test('video: a right answer makes the teacher cheer', async () => {
-  vi.useFakeTimers();
-  const { container } = render(<VideoPlayer lesson={quiz} />);
-  fireEvent.click(screen.getByText('▶ Play'));
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  fireEvent.click(screen.getByText('Containers'));
-  expect(screen.getByText('Exactly right!')).toBeTruthy();
-  expect(container.querySelector('.teacher.pose-cheer')).toBeTruthy();
-  expect(screen.getByText('Score 1/1')).toBeTruthy();
+test('quiz: answers each question with feedback, then shows the marks and a review', () => {
+  render(<VideoPlayer lesson={{ ...quiz, quiz: fiveQuestions }} />);
+  fireEvent.click(screen.getByText('Skip to quiz'));
+  ['One', 'Two', 'Three', 'Four', 'Five'].forEach((n, i) => {
+    expect(screen.getByRole('heading', { name: `Question ${n}?` })).toBeTruthy();
+    fireEvent.click(screen.getByText(i < 4 ? `${n} right` : `${n} wrong`));
+    expect(screen.getByText(i < 4 ? 'Correct!' : 'Not quite.')).toBeTruthy();
+    expect(screen.getByText(`${n} right`).className).toContain('right');
+    fireEvent.click(screen.getByText(i < 4 ? 'Next question' : 'See my marks'));
+  });
+  expect(screen.getByText('4/5')).toBeTruthy();
+  expect(screen.getByText('80%')).toBeTruthy();
+  expect(screen.getByText('Great work!')).toBeTruthy();
+  expect(screen.getByText('Your answer: Five wrong')).toBeTruthy();
+  fireEvent.click(screen.getByText('Retake the quiz'));
+  expect(screen.getByText('Quiz · Question 1 of 5')).toBeTruthy();
+});
+
+test('quiz: older videos turn their in-scene questions into the quiz', () => {
+  render(<VideoPlayer lesson={quiz} />);
+  fireEvent.click(screen.getByText('Skip to quiz'));
+  expect(screen.getByRole('heading', { name: 'What does Docker ship?' })).toBeTruthy();
+  expect(screen.getByText('Quiz · Question 1 of 1')).toBeTruthy();
 });
 
 test('video: the learner can raise a hand, ask, hear the answer and go back to the lesson', async () => {
