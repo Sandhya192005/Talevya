@@ -128,16 +128,16 @@ def test_video_is_taught_by_the_chosen_guides():
     assert all(line.picture for s in video.scenes for line in s.lines)
     actions = {line.action for s in video.scenes for line in s.lines}
     assert {"draw", "point", "explain", "ask", "cheer"} <= actions
-    checks = [c for s in video.scenes for c in s.checks]
-    assert len(checks) >= 2 and all(0 <= c.answer < len(c.options) and c.explain for c in checks)
+    assert len(video.quiz) >= 5 and all(0 <= c.answer < len(c.options) and c.explain for c in video.quiz)
 
 
 @pytest.mark.parametrize(
     ("change", "reason"),
     [
         (lambda v: v["scenes"][1]["lines"][0].update(speaker="ghost"), "speaker"),
-        (lambda v: v["scenes"][1]["checks"][0].update(answer=7), "index of one of its options"),
-        (lambda v: [s.update(checks=[]) for s in v["scenes"][2:]], "at least two questions"),
+        (lambda v: v["quiz"][0].update(answer=7), "index of one of its options"),
+        (lambda v: v.update(quiz=v["quiz"][:4]), "at least 5"),
+        (lambda v: v["scenes"][1].update(checks=[]), "Extra inputs"),
         (lambda v: v["scenes"][1].update(guide="ghost"), "guide must"),
         (lambda v: v["guides"][1].update(id="g1"), "unique"),
         (lambda v: v["scenes"].reverse(), "open with a title"),
@@ -179,3 +179,22 @@ def test_video_schema_is_accepted_by_the_sdk(make):
     data = FakeProvider().VideoLesson(CTX).model_dump()
     provider, sent = make((200, text(data)))
     assert provider.generate_json(schemas.VideoLesson, "q", CTX).model_dump() == data
+
+
+def test_the_level_changes_what_the_ai_is_asked_for():
+    from ai import prompts
+
+    asked = {lv: prompts.lesson(prompts.Context(title="Docker", level=lv), "text") for lv in prompts.LEVELS}
+    assert "everyday words" in asked["beginner"] and "avoid acronyms" in asked["beginner"]
+    assert "commands, files or settings" in asked["intermediate"]
+    assert "trade-offs" in asked["advanced"] and "failure modes" in asked["advanced"]
+    assert len(set(asked.values())) == 3
+    assert "Learner level" not in prompts.lesson(prompts.Context(title="Docker"), "text")
+
+
+def test_the_video_prompt_asks_for_a_quiz_after_the_video_not_during_it():
+    from ai import prompts
+
+    asked = prompts.lesson(prompts.Context(title="Docker"), "video")
+    assert "5 to 8 multiple-choice questions" in asked and "never stops for questions" in asked
+    assert "checks:" not in asked

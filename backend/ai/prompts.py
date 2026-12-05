@@ -25,7 +25,7 @@ LESSON_TASKS = {
     "video": "Write a 4 to 6 scene whiteboard lesson taught by the given guides to one learner watching. The first "
     "guide (id 'g1') is the main teacher; a second guide (id 'g2'), if given, presents one or two scenes. Each "
     "teacher teaches like a great human teacher in a real class: hooks the "
-    "learner, draws on the board while explaining, points at the drawing, checks understanding, asks the learner to "
+    "learner, draws on the board while explaining, points at the drawing, asks the learner to "
     "think, and encourages them. Speak to the learner as 'you'. Scene kinds: title (heading is a hook question such "
     "as 'What is Docker?', highlight a short tag), diagram (the problem, what it is made of, how it works, where it "
     "runs), analogy (one real-world comparison), summary (a memorable takeaway as highlight). Start with title and "
@@ -44,12 +44,11 @@ LESSON_TASKS = {
     "everyday metaphors, small story moments, side-by-side comparisons, close-ups of one object, simple charts, and "
     "at most two workflows. Show people as simple adult office characters. Never ask for text, labels, letters, "
     "numbers, logos, brand mascots or real people.\n"
-    "- checks: in 2 or 3 of the middle scenes, one multiple-choice question the teacher stops to ask after the "
-    "scene, with "
-    "2 to 4 short options, answer as the index of the correct option, and explain: one or two sentences the "
-    "teacher says "
-    "after the learner answers, explaining why. Questions test understanding, not memory of wording. Other scenes "
-    "have no checks.\n"
+    "- quiz: 5 to 8 multiple-choice questions the learner takes after the whole video; the video itself never "
+    "stops for questions. Cover the whole lesson in order: the problem, how it works, the comparison and the "
+    "takeaway. Each question has 4 short options (at least 2), answer as the index of the correct option, and "
+    "explain: one or two sentences on why that answer is right. Questions test understanding, not memory of "
+    "wording, and match the learner's level. Vary which option is correct.\n"
     "- Each scene also has a small fallback diagram: parts are real components with the closest icon, zones show "
     "where they run (machine, server, cloud, cluster, network, or before and after), links are verbs such as 'push'. "
     "3 to 7 parts, labels under 16 characters, link labels under 14. Each line's show lists the part ids that appear "
@@ -61,12 +60,31 @@ LESSON_TASKS = {
 }
 
 
+# Each level changes vocabulary, depth, examples and questions, so the same topic reads clearly differently.
+LEVELS = {
+    "beginner": "Learner level: BEGINNER, new to technology. Assume no technical background. Use everyday words "
+    "and short sentences. Explain every technical term in plain words the first time it appears, and avoid "
+    "acronyms, commands and code. Teach only the core idea and the most common way it is used, and lean on the "
+    "real-world comparison. Questions check that the basic idea is understood.",
+    "intermediate": "Learner level: MODERATE, knows computer and command-line basics. Use the correct "
+    "technical terms with a short reminder of what they mean. Explain how the parts work together and why. "
+    "Mention the real commands, files or settings people use where they help. Questions ask the learner to apply "
+    "the idea to a realistic situation.",
+    "advanced": "Learner level: ADVANCED, a working engineer. Skip the basics and keep any comparison brief. Go "
+    "into internals, trade-offs, limits, failure modes, performance, security and best practices. Name the real "
+    "tools, commands, flags and configuration. Examples are production situations. Questions test "
+    "troubleshooting and design decisions.",
+}
+LEVEL_RULE = "Match vocabulary, depth, examples and questions to this level throughout."
+
+
 @dataclass
 class Context:
     title: str
     parent: str = ""
     source: str = ""
     cast: list[str] = field(default_factory=list)
+    level: str = ""
 
 
 def tag(name, text):
@@ -80,6 +98,8 @@ def describe(ctx):
         parts.append(tag("guides", ", ".join(ctx.cast)))
     if ctx.source:
         parts.append("Teach what this scanned text says:\n" + tag("source", ctx.source))
+    if ctx.level in LEVELS:
+        parts.append(f"{LEVELS[ctx.level]} {LEVEL_RULE}")
     return "\n".join(parts)
 
 

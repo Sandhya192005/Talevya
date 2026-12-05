@@ -4,6 +4,7 @@ import { api } from '../api/client';
 import type { Topic, User } from '../api/types';
 import { Teacher } from '../features/video/Teacher';
 import { useAction, useLoad } from '../lib/hooks';
+import { searchTopics } from '../lib/topicSearch';
 
 /** The Talevya mark from the design: an open book with coloured pages fanning up into a crystal spark. */
 export function Logo({ size = 120 }: { size?: number }) {
@@ -83,7 +84,8 @@ export function Search({ big = false, placeholder = 'Search any topic… (e.g. D
   const go = useNavigate();
   const mac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform);
   const q = text.trim().toLowerCase();
-  const matches = useMemo(() => (q ? (data ?? []).filter((t) => t.title.toLowerCase().includes(q)).slice(0, 6) : []), [data, q]);
+  const matches = useMemo(() => (q ? searchTopics(data ?? [], q) : []), [data, q]);
+  const areaOf = useMemo(() => new Map((data ?? []).map((t) => [t.id, t.title])), [data]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -104,7 +106,7 @@ export function Search({ big = false, placeholder = 'Search any topic… (e.g. D
     });
   };
   const submit = () => {
-    const best = (data ?? []).find((t) => t.title.toLowerCase() === q) ?? matches[0];
+    const best = matches[0];
     if (best) pick(best);
     else create();
   };
@@ -120,6 +122,7 @@ export function Search({ big = false, placeholder = 'Search any topic… (e.g. D
           {matches.map((t) => (
             <li key={t.id}><button type="button" role="option" aria-selected={false} onMouseDown={(e) => e.preventDefault()} onClick={() => pick(t)}>
               <span aria-hidden>{t.emoji}</span> {t.title}
+              {t.parent !== null && areaOf.get(t.parent) && <span className="search-area"> · {areaOf.get(t.parent)}</span>}
             </button></li>
           ))}
           <li><button type="button" className="new" onMouseDown={(e) => e.preventDefault()} onClick={create}>Learn “{text.trim()}” as a new topic</button></li>

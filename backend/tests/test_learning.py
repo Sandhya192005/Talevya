@@ -77,7 +77,7 @@ def test_failed_lesson_can_be_retried(client, session):
 
 
 def test_running_job_conflicts_until_stale(client, user, session):
-    key = f"lesson:{session['id']}:text"
+    key = f"lesson:{session['id']}:beginner:text"
     job = GenerationJob.objects.create(user=user, key=key, started_at=timezone.now())
     url = f"/api/sessions/{session['id']}/lessons/text/"
     running = client.post(url)
@@ -186,3 +186,62 @@ def test_progress_counts_what_the_learner_did(client, session, stranger):
     }
     client.post(f"{url}/lessons/video/", {"request_id": rid()}, format="json")
     assert client.get("/api/progress/?tz=bad").data["topics_completed"] == 1
+
+
+def test_new_sessions_start_at_the_profile_level(client, session):
+    assert session["level"] == "beginner"  # no profile yet
+    client.patch("/api/auth/profile/", {"level": "advanced"}, format="json")
+    docker = Topic.objects.get(title="Docker").pk
+    maya = Character.objects.get(name="Maya").pk
+    made = client.post("/api/sessions/", {"topic": docker, "characters": [maya]}, format="json").data
+    assert made["level"] == "advanced"
+    chosen = client.post(
+        "/api/sessions/", {"topic": docker, "characters": [maya], "level": "intermediate"}, format="json"
+    )
+    assert chosen.data["level"] == "intermediate"
+
+
+def test_each_level_gets_its_own_lesson_written_for_that_level(client, session):
+    base = f"/api/sessions/{session['id']}"
+    prompts = []
+    real = FakeProvider.generate_json
+
+    def spy(self, schema, prompt, ctx):
+        prompts.append(prompt)
+        return real(self, schema, prompt, ctx)
+
+    with patch.object(FakeProvider, "generate_json", spy):
+        beginner = client.post(f"{base}/lessons/text/").data
+        switched = client.patch(base + "/", {"level": "advanced"}, format="json")
+        assert switched.status_code == 200 and switched.data["level"] == "advanced"
+        assert switched.data["lessons"] == {}  # the advanced lesson is not made yet
+        advanced = client.post(f"{base}/lessons/text/").data
+    assert "BEGINNER" in prompts[0] and "ADVANCED" not in prompts[0]
+    assert "ADVANCED" in prompts[1] and "BEGINNER" not in prompts[1]
+    assert "beginner" in beginner["hook"] and "advanced" in advanced["hook"]
+
+    # Switching back shows the first lesson again, without paying for it twice.
+    with patch.object(FakeProvider, "generate_json") as call:
+        back = client.patch(base + "/", {"level": "beginner"}, format="json").data
+        assert back["lessons"]["text"] == beginner
+        assert client.post(f"{base}/lessons/text/").data == beginner
+        call.assert_not_called()
+    assert back["made"] == {"beginner": ["text"], "intermediate": [], "advanced": ["text"]}
+
+
+def test_unknown_levels_are_refused(client, session, stranger):
+    base = f"/api/sessions/{session['id']}"
+    assert client.patch(base + "/", {"level": "expert"}, format="json").status_code == 400
+    assert client.get(f"{base}/pictures/0/0/?level=expert").status_code == 400
+    assert stranger.patch(base + "/", {"level": "advanced"}, format="json").status_code == 404
+
+
+def test_pictures_belong_to_the_video_of_their_level(client, session):
+    base = f"/api/sessions/{session['id']}"
+    client.post(f"{base}/lessons/video/")
+    assert client.post(f"{base}/pictures/0/0/?level=beginner", {"request_id": rid()}, format="json").status_code == 201
+    client.patch(base + "/", {"level": "advanced"}, format="json")
+    assert client.get(f"{base}/").data["pictures"] == []
+    assert client.post(f"{base}/pictures/0/0/", {"request_id": rid()}, format="json").status_code == 400  # no video
+    assert client.get(f"{base}/pictures/0/0/?level=beginner").status_code == 200
+    assert client.get(f"{base}/pictures/0/0/?level=advanced").status_code == 404

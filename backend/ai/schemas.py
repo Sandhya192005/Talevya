@@ -119,7 +119,7 @@ class Line(Strict):
 
 
 class Check(Strict):
-    """A question the teacher stops to ask the learner."""
+    """A multiple-choice question in the quiz after the video."""
 
     question: str
     options: list[str] = Field(min_length=2, max_length=4)
@@ -137,7 +137,6 @@ class Scene(Strict):
     links: list[Link] = Field(max_length=10)
     guide: str
     lines: list[Line] = Field(min_length=1, max_length=5)
-    checks: list[Check] = Field(max_length=1)
 
     @model_validator(mode="after")
     def check_diagram(self):
@@ -154,8 +153,6 @@ class Scene(Strict):
         for line in self.lines:
             if any(i not in parts for i in line.show) or line.focus not in parts | {""}:
                 raise ValueError("show and focus must name parts")
-        if any(not 0 <= c.answer < len(c.options) for c in self.checks):
-            raise ValueError("a check's answer must be the index of one of its options")
         if self.kind in ("diagram", "analogy") and (len(self.parts) < 2 or not self.links):
             raise ValueError("a diagram scene needs at least two parts and one link")
         return self
@@ -165,6 +162,8 @@ class VideoLesson(Strict):
     title: str
     guides: list[Guide] = Field(min_length=1, max_length=2)
     scenes: list[Scene] = Field(min_length=4, max_length=8)
+    # Asked after the whole video, so the lesson plays without interruptions.
+    quiz: list[Check] = Field(min_length=5, max_length=8)
 
     @model_validator(mode="after")
     def check_scenes(self):
@@ -180,8 +179,8 @@ class VideoLesson(Strict):
                 raise ValueError("every speaker must be a guide or 'narrator'")
         if sum(s.kind == "diagram" for s in self.scenes) < 2:
             raise ValueError("the video needs at least two diagram scenes")
-        if sum(len(s.checks) for s in self.scenes) < 2:
-            raise ValueError("the teacher must stop to ask at least two questions")
+        if any(not 0 <= c.answer < len(c.options) for c in self.quiz):
+            raise ValueError("a quiz answer must be the index of one of its options")
         return self
 
 

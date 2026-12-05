@@ -15,6 +15,7 @@ import { VideoPlayer } from './features/video/VideoPlayer';
 import { VoiceView } from './features/voice/VoiceView';
 import { listen, parseCommand, sentences, speak, START_LIMIT_MS, stopSpeaking } from './lib/speech';
 import { App } from './App';
+import { searchTopics } from './lib/topicSearch';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -190,39 +191,47 @@ test('video: the chosen teacher moves between the board and the learner as they 
   expect(container.querySelector('.teacher.pose-ask')).toBeTruthy();
 });
 
-test('video: the teacher stops to check understanding, reacts to the answer and keeps score', async () => {
+const fiveQuestions = ['One', 'Two', 'Three', 'Four', 'Five'].map((n) => ({
+  question: `Question ${n}?`, options: [`${n} wrong`, `${n} right`], answer: 1, explain: `Because ${n}.` }));
+
+test('video: plays through without stopping, then the quiz follows', async () => {
   vi.useFakeTimers();
-  const { container } = render(<VideoPlayer lesson={quiz} />);
+  const lesson = { ...quiz, quiz: fiveQuestions };
+  const { container } = render(<VideoPlayer lesson={lesson} />);
+  expect(screen.getByText(/a 5-question quiz follows the video/)).toBeTruthy();
   fireEvent.click(screen.getByText('▶ Play'));
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  // The lesson waits on the question instead of moving to scene 2.
-  expect(screen.getByText('What does Docker ship?')).toBeTruthy();
-  expect(screen.getByText('▶ Play')).toBeTruthy();
-  expect(container.querySelector('.x-cc')).toBeNull();
-  await act(() => vi.advanceTimersByTimeAsync(10000));
-  expect(screen.getByText('Scene 1 of 2')).toBeTruthy();
-  fireEvent.click(screen.getByText('Servers'));
-  expect(screen.getByText('Not quite.')).toBeTruthy();
-  expect(screen.getByText('Containers').className).toContain('right');
-  expect(screen.getByText('Servers').className).toContain('wrong');
-  expect(container.querySelector('.teacher.pose-explain')).toBeTruthy();
-  expect(screen.getByText('Quick checks: 0 of 1 right')).toBeTruthy();
-  fireEvent.click(screen.getByText('Continue the lesson'));
+  for (let i = 0; i < 6; i++) await act(() => vi.advanceTimersByTimeAsync(4000));
+  // No question interrupted the video; it reached the end and the quiz appeared.
+  expect(screen.queryByText('What does Docker ship?')).toBeNull();
   expect(screen.getByText('Scene 2 of 2')).toBeTruthy();
-  expect(screen.getByText('⏸ Pause')).toBeTruthy();
+  expect(screen.getByText('↻ Watch again')).toBeTruthy();
+  expect(screen.getByText('Quiz · Question 1 of 5')).toBeTruthy();
+  expect(container.querySelector('.teacher.pose-cheer')).toBeTruthy();
 });
 
-test('video: a right answer makes the teacher cheer', async () => {
-  vi.useFakeTimers();
-  const { container } = render(<VideoPlayer lesson={quiz} />);
-  fireEvent.click(screen.getByText('▶ Play'));
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  await act(() => vi.advanceTimersByTimeAsync(4000));
-  fireEvent.click(screen.getByText('Containers'));
-  expect(screen.getByText('Exactly right!')).toBeTruthy();
-  expect(container.querySelector('.teacher.pose-cheer')).toBeTruthy();
-  expect(screen.getByText('Score 1/1')).toBeTruthy();
+test('quiz: answers each question with feedback, then shows the marks and a review', () => {
+  render(<VideoPlayer lesson={{ ...quiz, quiz: fiveQuestions }} />);
+  fireEvent.click(screen.getByText('Skip to quiz'));
+  ['One', 'Two', 'Three', 'Four', 'Five'].forEach((n, i) => {
+    expect(screen.getByRole('heading', { name: `Question ${n}?` })).toBeTruthy();
+    fireEvent.click(screen.getByText(i < 4 ? `${n} right` : `${n} wrong`));
+    expect(screen.getByText(i < 4 ? 'Correct!' : 'Not quite.')).toBeTruthy();
+    expect(screen.getByText(`${n} right`).className).toContain('right');
+    fireEvent.click(screen.getByText(i < 4 ? 'Next question' : 'See my marks'));
+  });
+  expect(screen.getByText('4/5')).toBeTruthy();
+  expect(screen.getByText('80%')).toBeTruthy();
+  expect(screen.getByText('Great work!')).toBeTruthy();
+  expect(screen.getByText('Your answer: Five wrong')).toBeTruthy();
+  fireEvent.click(screen.getByText('Retake the quiz'));
+  expect(screen.getByText('Quiz · Question 1 of 5')).toBeTruthy();
+});
+
+test('quiz: older videos turn their in-scene questions into the quiz', () => {
+  render(<VideoPlayer lesson={quiz} />);
+  fireEvent.click(screen.getByText('Skip to quiz'));
+  expect(screen.getByRole('heading', { name: 'What does Docker ship?' })).toBeTruthy();
+  expect(screen.getByText('Quiz · Question 1 of 1')).toBeTruthy();
 });
 
 test('video: the learner can raise a hand, ask, hear the answer and go back to the lesson', async () => {
@@ -564,7 +573,7 @@ test('profile: edit your details, save them, and the top bar follows', async () 
   fireEvent.click(screen.getByRole('button', { name: /Edit profile/ }));
   fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sandy R' } });
   fireEvent.change(screen.getByLabelText('What you do'), { target: { value: 'Student' } });
-  fireEvent.click(screen.getByLabelText(/Intermediate/));
+  fireEvent.click(screen.getByLabelText(/Moderate/));
   fireEvent.click(await screen.findByRole('button', { name: 'Add Docker' }));
   fireEvent.click(screen.getByRole('button', { name: 'Colour #0d9488' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save profile' }));
@@ -595,4 +604,50 @@ test('my progress: overall gauge, weekly report, active goals and recommendation
   expect(screen.getByRole('link', { name: 'Continue' }).getAttribute('href')).toBe('/sessions/5?mode=video');
   const start = await screen.findAllByRole('link', { name: 'Start module' });
   expect(start.map((a) => a.getAttribute('href'))).toEqual(['/topics/2']);
+});
+
+test('lesson page: switching difficulty asks for a lesson at that level and keeps the others', async () => {
+  const base = { id: 5, title: 'Docker', topic: 1, scan: null, characters: [], created_at: '2026-12-01T10:00:00Z',
+    source_text: '', concepts: [], diagrams: [], messages: [], pictures: [] };
+  const beginner = { ...base, level: 'beginner', made: { beginner: [], intermediate: [], advanced: ['text'] }, lessons: {} };
+  const advanced = { ...beginner, level: 'advanced', lessons: { text: { title: 'Docker internals' } } };
+  server({ '/sessions/5/': beginner });
+  const patches: unknown[] = [];
+  const fallback = fetchMock.getMockImplementation()!;
+  fetchMock.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'PATCH') { patches.push(JSON.parse(String(init.body))); return json(200, advanced); }
+    return fallback(url, init);
+  });
+  at('/sessions/5');
+  render(<App />);
+  const group = await screen.findByRole('group', { name: 'Difficulty level' });
+  expect(within(group).getByRole('button', { name: 'Beginner' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('heading', { name: 'Text · Beginner' })).toBeTruthy();
+  // The advanced text lesson is already made, so it is marked ready.
+  expect(within(group).getByLabelText('Advanced text lesson ready')).toBeTruthy();
+  fireEvent.click(within(group).getByRole('button', { name: /Advanced/ }));
+  await waitFor(() => expect(patches).toEqual([{ level: 'advanced' }]));
+  expect((await screen.findAllByText('Docker internals')).length).toBeGreaterThan(0);
+  expect(within(group).getByRole('button', { name: /Advanced/ }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('search: finds topics by other names, ranks the best first and ignores matches inside words', () => {
+  const t = (id: number, title: string, keywords = '', parent: number | null = null) =>
+    ({ id, title, keywords, parent, description: '', emoji: '', optional: false });
+  const topics = [
+    t(1, 'Artificial Intelligence', 'AI, artificial intelligence'),
+    t(2, 'Machine Learning', 'ML', 1),
+    t(3, 'Generative AI', 'GenAI', 1),
+    t(4, 'Email Security'),
+    t(5, 'JavaScript', 'JS, ECMAScript'),
+    t(6, 'Kubernetes', 'k8s'),
+  ];
+  const titles = (q: string) => searchTopics(topics, q).map((x) => x.title);
+  expect(titles('AI')).toEqual(['Artificial Intelligence', 'Generative AI']);
+  expect(titles('ml')).toEqual(['Machine Learning']);
+  expect(titles('js')).toEqual(['JavaScript']);
+  expect(titles('K8S')).toEqual(['Kubernetes']);
+  expect(titles('learn')).toEqual(['Machine Learning']);
+  expect(titles('rtificial')).toEqual(['Artificial Intelligence']);
+  expect(titles('zzz')).toEqual([]);
 });
