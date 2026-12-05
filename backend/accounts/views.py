@@ -91,7 +91,9 @@ class LogoutView(APIView):
         return Response(status=204)
 
 
-COLORS = ["#5b47e0", "#2563eb", "#0d9488", "#db2777", "#ea580c", "#1e1b4b"]
+COLORS = ["#0f766e", "#5b47e0", "#2563eb", "#db2777", "#ea580c", "#0f172a"]
+# Colours offered before the teal theme; profiles that saved one can still save.
+OLD_COLORS = ["#0d9488", "#1e1b4b"]
 
 
 class ProfileSerializer(serializers.Serializer):
@@ -103,7 +105,7 @@ class ProfileSerializer(serializers.Serializer):
     interests = serializers.ListField(
         child=serializers.CharField(max_length=40, allow_blank=True), max_length=12, required=False
     )
-    color = serializers.ChoiceField(choices=COLORS, required=False)
+    color = serializers.ChoiceField(choices=COLORS + OLD_COLORS, required=False)
 
     def validate_interests(self, value):
         # Keep the learner's order, drop repeats however they are typed.

@@ -14,11 +14,11 @@ export function Gauge({ value, label, tone = 'violet', size = 220 }: { value: nu
   const r = 80;
   const len = Math.PI * r;
   const arc = 'M20 100a80 80 0 0 1 160 0';
-  const [a, b] = tone === 'blue' ? ['#7dd3fc', '#2563eb'] : ['#f0abfc', '#6d28d9'];
+  const [a, b] = tone === 'blue' ? ['#7dd3fc', '#2563eb'] : ['#5eead4', '#0f766e'];
   return (
     <svg className="gauge" viewBox="0 0 200 116" width={size} role="img" aria-label={`${label}: ${v}%`}>
       <defs><linearGradient id={id} x1="0" x2="1"><stop offset="0" stopColor={b} /><stop offset="1" stopColor={a} /></linearGradient></defs>
-      <path d={arc} fill="none" stroke={tone === 'blue' ? '#e0f2fe' : '#f3e8ff'} strokeWidth="18" strokeLinecap="round" />
+      <path d={arc} fill="none" stroke={tone === 'blue' ? '#e0f2fe' : '#ccfbf1'} strokeWidth="18" strokeLinecap="round" />
       {v > 0 && <path d={arc} fill="none" stroke={`url(#${id})`} strokeWidth="18" strokeLinecap="round" strokeDasharray={`${(len * v) / 100} ${len}`} />}
       <text x="100" y="94" textAnchor="middle" className="gauge-num">{v}%</text>
     </svg>

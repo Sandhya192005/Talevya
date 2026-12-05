@@ -56,7 +56,7 @@ def test_profile_starts_simple_and_saves_changes(client, stranger):
         "goal": "Get a DevOps job",
         "bio": "I like learning with stories.",
         "interests": ["Docker", " docker ", "Python", ""],
-        "color": "#0d9488",
+        "color": "#0f766e",
     }
     p = client.patch("/api/auth/profile/", change, format="json").data
     assert p["name"] == "Sandhya" and p["role"] == "Student" and p["interests"] == ["Docker", "Python"]

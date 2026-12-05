@@ -4,7 +4,7 @@ import type { User } from '../api/types';
 import { Logo } from '../components/Shell';
 import { ErrorNote } from '../components/ui';
 import { useAction } from '../lib/hooks';
-import { HeroArt } from './DashboardPage';
+import { HeroStage } from './DashboardPage';
 
 const MODES = [
   { icon: '📖', name: 'Text story', tone: 'blue' },
@@ -35,7 +35,7 @@ export function AuthPage({ onUser }: { onUser: (u: User) => void }) {
           <ul className="auth-modes">
             {MODES.map((m) => <li key={m.name} className={m.tone}><span aria-hidden>{m.icon}</span>{m.name}</li>)}
           </ul>
-          <div className="auth-art"><HeroArt /></div>
+          <div className="auth-art"><HeroStage /></div>
         </section>
 
         <form className="auth-card" aria-label={creating ? 'Create your account' : 'Sign in'} onSubmit={(e) => {
