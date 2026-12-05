@@ -564,7 +564,7 @@ test('auth page: one clear Log in / Sign up switch, with the top-right button do
   expect(screen.getByLabelText('Name')).toBeTruthy();
 });
 
-test('auth page: the password can be shown, and sign up rates its strength', async () => {
+test('auth page: the password can be shown, and no strength rating appears', async () => {
   fetchMock.mockImplementation(async (url: string) => (String(url).includes('/auth/me/') ? json(200, { user: null }) : json(404, {})));
   at('/');
   render(<App />);
@@ -574,10 +574,23 @@ test('auth page: the password can be shown, and sign up rates its strength', asy
   expect(password.type).toBe('text');
   fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
   expect((screen.getByLabelText('Password') as HTMLInputElement).type).toBe('password');
-  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
-  expect(screen.getByText('Password strength: Too short')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Longer-Pass-2026' } });
-  expect(screen.getByText('Password strength: Strong')).toBeTruthy();
+  expect(screen.queryByText(/Password strength/)).toBeNull();
+});
+
+test('auth page: switching between Log in and Sign up starts with empty fields', async () => {
+  fetchMock.mockImplementation(async (url: string) => (String(url).includes('/auth/me/') ? json(200, { user: null }) : json(404, {})));
+  at('/');
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'me@example.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret-pass' } });
+  fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
+  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sandhya' } });
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.com' } });
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Account' })).getByRole('button', { name: 'Log in' }));
+  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('');
 });
 
 test('profile: edit your details, save them, and the top bar follows', async () => {

@@ -14,28 +14,16 @@ const MODES = [
 
 const PERKS = ['Free to start', 'Text, voice and video stories', 'Quizzes and progress tracking'];
 
-/** How strong a new password looks, from 0 to 4, with a word for it. */
-export function strength(password: string): [number, string] {
-  if (!password) return [0, ''];
-  let score = 0;
-  if (password.length >= 8) score++;
-  if (password.length >= 12) score++;
-  if (/[a-z]/.test(password) && /[A-Z]/.test(password) && /\d/.test(password)) score++;
-  if (/[^A-Za-z0-9]/.test(password)) score++;
-  if (password.length < 8) score = 0;
-  return [score, ['Too short', 'Weak', 'Fair', 'Good', 'Strong'][score]];
-}
-
 export function AuthPage({ onUser }: { onUser: (u: User) => void }) {
   const [creating, setCreating] = useState(false);
   const [reveal, setReveal] = useState(false);
-  const [password, setPassword] = useState('');
   const { busy, error, run } = useAction();
   const first = useRef<HTMLInputElement>(null);
+  const form = useRef<HTMLFormElement>(null);
   // Switching between logging in and signing up puts the cursor in the first field.
   useEffect(() => { first.current?.focus(); }, [creating]);
-  const [score, word] = strength(password);
-  const show = (making: boolean) => { setCreating(making); setReveal(false); };
+  // Switching starts with empty fields, so a login typed or filled in by the browser does not carry over.
+  const show = (making: boolean) => { form.current?.reset(); setCreating(making); setReveal(false); };
   return (
     <div className="auth-page">
       <header className="auth-top">
@@ -56,7 +44,7 @@ export function AuthPage({ onUser }: { onUser: (u: User) => void }) {
           <div className="auth-art"><HeroStage /></div>
         </section>
 
-        <form className="auth-card" aria-label={creating ? 'Sign up' : 'Log in'} onSubmit={(e) => {
+        <form ref={form} className="auth-card" aria-label={creating ? 'Sign up' : 'Log in'} onSubmit={(e) => {
           e.preventDefault();
           const body = Object.fromEntries(new FormData(e.currentTarget));
           run(async () => {
@@ -91,18 +79,11 @@ export function AuthPage({ onUser }: { onUser: (u: User) => void }) {
             <label htmlFor="auth-password">Password</label>
             <div className="auth-pass">
               <input id="auth-password" name="password" type={reveal ? 'text' : 'password'} required minLength={creating ? 8 : 1}
-                autoComplete={creating ? 'new-password' : 'current-password'} placeholder={creating ? 'At least 8 characters' : 'Your password'}
-                value={password} onChange={(e) => setPassword(e.target.value)} />
+                autoComplete={creating ? 'new-password' : 'current-password'} placeholder={creating ? 'At least 8 characters' : 'Your password'} />
               <button type="button" className="auth-eye" aria-pressed={reveal} onClick={() => setReveal(!reveal)}>
                 {reveal ? 'Hide' : 'Show'}
               </button>
             </div>
-            {creating && password && (
-              <div className={`auth-strength s${score}`} aria-live="polite">
-                <span className="bars" aria-hidden>{[1, 2, 3, 4].map((n) => <i key={n} className={n <= score ? 'on' : ''} />)}</span>
-                <span>Password strength: {word}</span>
-              </div>
-            )}
           </div>
           <ErrorNote text={error} />
           <button className="auth-submit" disabled={busy}>{busy ? 'Please wait…' : creating ? 'Create account' : 'Log in'}</button>
