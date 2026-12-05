@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { api } from '../api/client';
 import type { Topic, User } from '../api/types';
+import { Teacher } from '../features/video/Teacher';
 import { useAction, useLoad } from '../lib/hooks';
 
 /** The Talevya mark from the design: an open book with coloured pages fanning up into a crystal spark. */
@@ -51,6 +52,8 @@ const ICONS: Record<string, string> = {
   chart: 'M5 20V11M10 20V5M15 20v-7M20 20v-4',
   search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20 20l-4-4',
   user: 'M12 4a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM4 21c1-4 4-6 8-6s7 2 8 6',
+  scan: 'M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3M7 12h10',
+  camera: 'M4 8h3l2-3h6l2 3h3v11H4zM12 10a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z',
 };
 export function NavIcon({ name, size = 22 }: { name: string; size?: number }) {
   return (
@@ -61,15 +64,17 @@ export function NavIcon({ name, size = 22 }: { name: string; size?: number }) {
 
 const NAV = [
   { to: '/', icon: 'home', label: 'Home' },
-  { to: '/explore', icon: 'compass', label: 'Explore Technologies' },
-  { to: '/scan', icon: 'sparkles', label: 'AI Learning Studio' },
+  { to: '/explore', icon: 'compass', label: 'Explore Topics' },
+  { to: '/scan', icon: 'scan', label: 'Scan & Learn' },
   { to: '/history', icon: 'book', label: 'My Lessons' },
   { to: '/progress', icon: 'chart', label: 'My Progress' },
   { to: '/profile', icon: 'user', label: 'My Profile' },
 ];
 
 /** Finds a topic as you type; Enter opens it, or starts a new topic with that name. */
-function Search() {
+export function Search({ big = false, placeholder = 'Search any topic… (e.g. Docker, Python, AI)', children }: {
+  big?: boolean; placeholder?: string; children?: ReactNode;
+}) {
   const { data } = useLoad<Topic[]>('/topics/?all=1');
   const [text, setText] = useState('');
   const [open, setOpen] = useState(false);
@@ -104,12 +109,12 @@ function Search() {
     else create();
   };
   return (
-    <form className="search" role="search" onSubmit={(e) => { e.preventDefault(); if (q) submit(); }}>
+    <form className={big ? 'search big' : 'search'} role="search" onSubmit={(e) => { e.preventDefault(); if (q) submit(); }}>
       <NavIcon name="search" size={20} />
-      <input ref={input} aria-label="Search any topic" placeholder="Search any topic… (e.g. Docker, Python, AI)" maxLength={120}
+      <input ref={input} aria-label="Search any topic" placeholder={placeholder} maxLength={120}
         value={text} onChange={(e) => { setText(e.target.value); setOpen(true); }}
         onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)} disabled={action.busy} />
-      <kbd>{mac ? '⌘' : 'Ctrl'} K</kbd>
+      {children ?? <kbd>{mac ? '⌘' : 'Ctrl'} K</kbd>}
       {open && q && (
         <ul className="search-list" role="listbox" aria-label="Matching topics">
           {matches.map((t) => (
@@ -132,7 +137,7 @@ function UserMenu({ user, onSignOut }: { user: User; onSignOut: () => void }) {
     <div className="user-menu">
       <button className="user-button" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span className="user-initial" style={user.color ? { background: user.color } : undefined} aria-hidden>{name.charAt(0).toUpperCase()}</span>
-        <span className="user-name">{name}</span>
+        <span className="user-name"><span className="hello">Hello, </span>{name.split(' ')[0]}</span>
         <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
       </button>
       {open && (
@@ -147,6 +152,8 @@ function UserMenu({ user, onSignOut }: { user: User; onSignOut: () => void }) {
 }
 
 export function Shell({ user, onSignOut, children }: { user: User; onSignOut: () => void; children: ReactNode }) {
+  // The home page has its own large search in the hero.
+  const home = useLocation().pathname === '/';
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -162,14 +169,14 @@ export function Shell({ user, onSignOut, children }: { user: User; onSignOut: ()
             </NavLink>
           ))}
         </nav>
-        <div className="keep-going">
-          <strong><span aria-hidden>⭐</span> Keep learning!</strong>
-          <span>Every lesson makes the next idea easier.</span>
-        </div>
+        <Link className="side-buddy" to="/progress" aria-label="Keep learning: see my progress">
+          <span className="buddy-bubble">Keep learning!</span>
+          <span className="buddy-figure" aria-hidden><Teacher role="robot" pose="explain" talking={false} name="Nova" /></span>
+        </Link>
       </aside>
       <div className="shell-main">
         <div className="topbar">
-          <Search />
+          {home ? <span /> : <Search />}
           <UserMenu user={user} onSignOut={onSignOut} />
         </div>
         {children}

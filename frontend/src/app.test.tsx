@@ -486,17 +486,19 @@ function server(extra: Record<string, unknown> = {}) {
 }
 const at = (path: string) => window.history.pushState({}, '', path);
 
-test('dashboard: shows where you left off, your real progress and popular topics', async () => {
+test('dashboard: hero search, recent activity, progress and popular topics', async () => {
   server();
   at('/');
   render(<App />);
   expect(await screen.findByText('Sandhya')).toBeTruthy();
-  expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('amazing experiences');
-  expect((await screen.findByText('Resume →')).getAttribute('href')).toBe('/sessions/5?mode=video');
-  expect(screen.getByText('2 of 3 lessons made · next: video lesson')).toBeTruthy();
-  expect(await screen.findByRole('img', { name: 'Overall progress 67%' })).toBeTruthy();
-  expect(screen.getByText('3 days')).toBeTruthy();
-  expect(screen.getByText('25')).toBeTruthy();
+  expect(screen.getByRole('heading', { level: 1 }).textContent).toContain('stories you understand');
+  // One search on the home page: the big one in the hero.
+  expect(screen.getAllByLabelText('Search any topic')).toHaveLength(1);
+  expect(screen.getByRole('link', { name: 'Scan with camera' }).getAttribute('href')).toBe('/scan?camera=1');
+  expect((await screen.findByRole('link', { name: 'Resume Docker' })).getAttribute('href')).toBe('/sessions/5?mode=video');
+  expect(screen.getByText(/2 of 3 lessons/)).toBeTruthy();
+  expect(await screen.findByRole('progressbar', { name: 'Overall progress 67%' })).toBeTruthy();
+  expect(screen.getByText(/3-day streak/)).toBeTruthy();
   expect(screen.getAllByRole('link', { name: /Docker/ }).some((a) => a.getAttribute('href') === '/topics/1')).toBe(true);
   expect(fetchMock.mock.calls.some((c) => /\/api\/progress\/\?tz=-?\d+/.test(String(c[0])))).toBe(true);
 });
@@ -520,8 +522,11 @@ test('search: finds a topic as you type, or starts a new one', async () => {
   fireEvent.click(screen.getByRole('option', { name: /Docker/ }));
   expect(await screen.findByRole('heading', { name: /Docker/, level: 1 })).toBeTruthy();
   expect(window.location.pathname).toBe('/topics/1');
-  fireEvent.change(box, { target: { value: 'Rust' } });
-  fireEvent.submit(box.closest('form')!);
+  // Away from home, the search moves to the top bar.
+  const top = screen.getByLabelText('Search any topic');
+  expect(top).not.toBe(box);
+  fireEvent.change(top, { target: { value: 'Rust' } });
+  fireEvent.submit(top.closest('form')!);
   await waitFor(() => expect(window.location.pathname).toBe('/topics/9'));
   const post = fetchMock.mock.calls.find((c) => c[1]?.method === 'POST')!;
   expect(JSON.parse(post[1].body).title).toBe('Rust');
@@ -557,7 +562,7 @@ test('profile: edit your details, save them, and the top bar follows', async () 
   expect(screen.getByText(/Joined/)).toBeTruthy();
   expect(screen.getByText(/20% complete/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: /Edit profile/ }));
-  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sandhya R' } });
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sandy R' } });
   fireEvent.change(screen.getByLabelText('What you do'), { target: { value: 'Student' } });
   fireEvent.click(screen.getByLabelText(/Intermediate/));
   fireEvent.click(await screen.findByRole('button', { name: 'Add Docker' }));
@@ -568,9 +573,9 @@ test('profile: edit your details, save them, and the top bar follows', async () 
   expect(screen.getByText('Student')).toBeTruthy();
   expect(screen.getByText('Docker', { selector: '.chip' })).toBeTruthy();
   const body = JSON.parse(fetchMock.mock.calls.find((c) => c[1]?.method === 'PATCH')![1].body);
-  expect(body).toMatchObject({ name: 'Sandhya R', role: 'Student', level: 'intermediate', interests: ['Docker'], color: '#0d9488' });
-  expect(screen.getByRole('heading', { name: 'Sandhya R', level: 1 })).toBeTruthy();
-  expect(screen.getByText('Sandhya R', { selector: '.user-name' })).toBeTruthy();
+  expect(body).toMatchObject({ name: 'Sandy R', role: 'Student', level: 'intermediate', interests: ['Docker'], color: '#0d9488' });
+  expect(screen.getByRole('heading', { name: 'Sandy R', level: 1 })).toBeTruthy();
+  expect(document.querySelector('.user-name')?.textContent).toBe('Hello, Sandy');
 });
 
 test('my progress: overall gauge, weekly report, active goals and recommendations', async () => {
