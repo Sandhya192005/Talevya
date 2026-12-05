@@ -15,6 +15,7 @@ import { VideoPlayer } from './features/video/VideoPlayer';
 import { VoiceView } from './features/voice/VoiceView';
 import { listen, parseCommand, sentences, speak, START_LIMIT_MS, stopSpeaking } from './lib/speech';
 import { App } from './App';
+import { searchTopics } from './lib/topicSearch';
 
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 const fetchMock = vi.fn();
@@ -628,4 +629,25 @@ test('lesson page: switching difficulty asks for a lesson at that level and keep
   await waitFor(() => expect(patches).toEqual([{ level: 'advanced' }]));
   expect((await screen.findAllByText('Docker internals')).length).toBeGreaterThan(0);
   expect(within(group).getByRole('button', { name: /Advanced/ }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('search: finds topics by other names, ranks the best first and ignores matches inside words', () => {
+  const t = (id: number, title: string, keywords = '', parent: number | null = null) =>
+    ({ id, title, keywords, parent, description: '', emoji: '', optional: false });
+  const topics = [
+    t(1, 'Artificial Intelligence', 'AI, artificial intelligence'),
+    t(2, 'Machine Learning', 'ML', 1),
+    t(3, 'Generative AI', 'GenAI', 1),
+    t(4, 'Email Security'),
+    t(5, 'JavaScript', 'JS, ECMAScript'),
+    t(6, 'Kubernetes', 'k8s'),
+  ];
+  const titles = (q: string) => searchTopics(topics, q).map((x) => x.title);
+  expect(titles('AI')).toEqual(['Artificial Intelligence', 'Generative AI']);
+  expect(titles('ml')).toEqual(['Machine Learning']);
+  expect(titles('js')).toEqual(['JavaScript']);
+  expect(titles('K8S')).toEqual(['Kubernetes']);
+  expect(titles('learn')).toEqual(['Machine Learning']);
+  expect(titles('rtificial')).toEqual(['Artificial Intelligence']);
+  expect(titles('zzz')).toEqual([]);
 });

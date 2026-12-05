@@ -6,7 +6,7 @@ export type Profile = {
 };
 export type Topic = {
   id: number; title: string; description: string; emoji: string; optional: boolean; parent: number | null;
-  custom?: boolean;
+  custom?: boolean; keywords?: string;
 };
 export type TopicDetail = Topic & { subtopics: Topic[]; parent_title: string; can_suggest: boolean };
 export type Character = { id: number; name: string; emoji: string; kind: string; role: string };

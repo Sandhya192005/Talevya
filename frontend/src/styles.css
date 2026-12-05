@@ -702,3 +702,4 @@ main.dash { max-width: 1240px; padding: 0 0 24px; }
 .quiz-review li { padding: 10px 14px; border-radius: 10px; background: #f0fdf4; }
 .quiz-review li.wrong { background: #fef2f2; }
 .quiz-review p { margin: 2px 0; }
+.search-area { color: var(--muted); font-weight: 400; font-size: .88em; }
