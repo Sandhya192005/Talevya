@@ -30,7 +30,7 @@ export type Scene = {
   kind: string; heading: string; caption: string; highlight: string; zones: Zone[]; parts: Part[]; links: Link[];
   guide: string; lines: Line[]; checks?: Check[];
 };
-export type VideoLesson = { title: string; guides: Guide[]; scenes: Scene[] };
+export type VideoLesson = { title: string; guides: Guide[]; scenes: Scene[]; quiz?: Check[] };
 export type DiagramContent = {
   title: string; summary: string;
   nodes: { id: string; label: string; kind: string; explanation: string }[];
