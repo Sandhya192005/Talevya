@@ -1,8 +1,11 @@
 import json
+from datetime import timedelta
 
 from django.db import IntegrityError, transaction
+from django.db.models import Prefetch
 from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -51,9 +54,63 @@ class CharacterList(APIView):
         return Response(CharacterSerializer(Character.objects.all(), many=True).data)
 
 
+# Only each lesson's mode, not its content, for lists and totals.
+MODES = Prefetch("lessons", queryset=Lesson.objects.only("id", "session_id", "mode"))
+
+
+class ProgressView(APIView):
+    """Dashboard totals, counted from what the learner has actually done."""
+
+    def get(self, request):
+        # The browser sends its offset from UTC in minutes, so days match the learner's own calendar.
+        try:
+            offset = timedelta(minutes=-max(-840, min(840, int(request.query_params.get("tz", 0)))))
+        except ValueError:
+            offset = timedelta()
+        sessions = list(LearningSession.objects.filter(user=request.user).prefetch_related(MODES))
+        done = [(s, {lesson.mode for lesson in s.lessons.all()}) for s in sessions]
+        asked = ChatMessage.objects.filter(session__user=request.user, role="learner")
+        lessons = sum(len(modes) for _, modes in done)
+        questions = asked.count()
+
+        times = [s.created_at for s in sessions] + list(asked.values_list("created_at", flat=True))
+        days = {(t + offset).date() for t in times}
+        today = (timezone.now() + offset).date()
+        day, streak = (today if today in days else today - timedelta(days=1)), 0
+        while day in days:
+            streak, day = streak + 1, day - timedelta(days=1)
+
+        # The last seven days, oldest first, for the weekly chart.
+        since = timezone.now() - timedelta(days=8)
+        made = Lesson.objects.filter(session__user=request.user, created_at__gte=since).values_list(
+            "created_at", flat=True
+        )
+        week = {today - timedelta(days=i): {"lessons": 0, "questions": 0} for i in range(6, -1, -1)}
+        for kind, stamps in (
+            ("lessons", made),
+            ("questions", asked.filter(created_at__gte=since).values_list("created_at", flat=True)),
+        ):
+            for t in stamps:
+                if (d := (t + offset).date()) in week:
+                    week[d][kind] += 1
+
+        return Response(
+            {
+                "topics_started": len({s.title for s in sessions}),
+                "topics_completed": len({s.title for s, modes in done if len(modes) == 3}),
+                "lessons": lessons,
+                "questions": questions,
+                "streak": streak,
+                "points": lessons * 10 + questions * 5,
+                "overall": round(100 * lessons / (3 * len(sessions))) if sessions else 0,
+                "week": [{"day": d.isoformat(), **counts} for d, counts in week.items()],
+            }
+        )
+
+
 class SessionList(APIView):
     def get(self, request):
-        sessions = LearningSession.objects.filter(user=request.user).prefetch_related("characters")[:100]
+        sessions = LearningSession.objects.filter(user=request.user).prefetch_related("characters", MODES)[:100]
         return Response(SessionSerializer(sessions, many=True).data)
 
     def post(self, request):

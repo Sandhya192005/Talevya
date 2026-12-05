@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { api, newId } from '../api/client';
 import type { Scan } from '../api/types';
 import { StartLearning } from '../components/StartLearning';
@@ -9,7 +10,8 @@ import { useAction } from '../lib/hooks';
 
 export function ScanPage() {
   const [url, setUrl] = useState('');
-  const [camera, setCamera] = useState(false);
+  const [params] = useSearchParams();
+  const [camera, setCamera] = useState(params.get('camera') === '1');
   const [cropping, setCropping] = useState(false);
   const [box, setBox] = useState<Box | null>(null);
   const [scan, setScan] = useState<Scan | null>(null);

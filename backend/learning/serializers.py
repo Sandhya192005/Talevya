@@ -27,10 +27,15 @@ class MessageSerializer(serializers.ModelSerializer):
 
 class SessionSerializer(serializers.ModelSerializer):
     characters = CharacterSerializer(many=True, read_only=True)
+    modes = serializers.SerializerMethodField()
 
     class Meta:
         model = LearningSession
-        fields = ["id", "title", "topic", "scan", "characters", "created_at"]
+        fields = ["id", "title", "topic", "scan", "characters", "created_at", "modes"]
+
+    def get_modes(self, obj):
+        """The lesson modes already made for this session, to show how far the learner has got."""
+        return sorted({lesson.mode for lesson in obj.lessons.all()})
 
 
 class NewSessionSerializer(serializers.Serializer):
