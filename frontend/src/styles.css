@@ -741,3 +741,19 @@ main.dash { max-width: 1240px; padding: 0 0 24px; }
 @media (max-width: 960px) { .auth-card { margin-top: 0; } }
 .auth-badge.logo { background: #fff; border-color: #e2e8f0; box-shadow: 0 4px 12px rgb(15 23 42 / .08); }
 .auth-badge.logo svg { width: 40px; height: auto; }
+
+/* AI-written scenes: long headings, wordy captions and busy diagrams still fit the board. */
+.x-head h3 { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.x-head h3.long { font-size: clamp(.9rem, 2.4cqw, 1.45rem); }
+.x-head h3.longer { font-size: clamp(.85rem, 2cqw, 1.2rem); }
+.x-caption { display: block; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Room at the top for the Picture / Diagram switch, and at the bottom for two-line subtitles. */
+.x-fallback { box-sizing: border-box; min-height: 0; overflow: hidden; padding: clamp(30px, 6.5cqw, 50px) 3% clamp(12px, 3cqw, 26px); }
+.x-fallback.plain { padding: 3%; display: grid; place-items: center; }
+.x-titlecard { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: .5em; text-align: center; max-width: 88%; padding-bottom: 6%; }
+.x-titlecard-icon { width: 2.4em; height: 2.4em; border-radius: 50%; display: grid; place-items: center; font-size: clamp(1rem, 2.6cqw, 1.6rem); font-weight: 800; color: #fff;
+  background: linear-gradient(135deg, #14b8a6, #0f766e); box-shadow: 0 8px 20px rgb(13 148 136 / .35); }
+.x-titlecard.summary .x-titlecard-icon { background: linear-gradient(135deg, #22c55e, #15803d); box-shadow: 0 8px 20px rgb(21 128 61 / .3); }
+.x-titlecard-main { margin: 0; font-size: clamp(1rem, 2.9cqw, 1.9rem); font-weight: 800; line-height: 1.2; color: #0f172a;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.x-titlecard-sub { margin: 0; color: #475569; font-weight: 600; font-size: clamp(.7rem, 1.6cqw, 1rem); }
