@@ -3,7 +3,7 @@ from django.db import models
 
 
 class Profile(models.Model):
-    LEVELS = [("beginner", "Beginner"), ("intermediate", "Intermediate"), ("advanced", "Advanced")]
+    LEVELS = [("beginner", "Beginner"), ("intermediate", "Moderate"), ("advanced", "Advanced")]
 
     user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="profile")
     role = models.CharField(max_length=80, blank=True)

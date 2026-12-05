@@ -6,7 +6,7 @@ export type Profile = {
 };
 export type Topic = {
   id: number; title: string; description: string; emoji: string; optional: boolean; parent: number | null;
-  custom?: boolean;
+  custom?: boolean; keywords?: string;
 };
 export type TopicDetail = Topic & { subtopics: Topic[]; parent_title: string; can_suggest: boolean };
 export type Character = { id: number; name: string; emoji: string; kind: string; role: string };
@@ -30,7 +30,7 @@ export type Scene = {
   kind: string; heading: string; caption: string; highlight: string; zones: Zone[]; parts: Part[]; links: Link[];
   guide: string; lines: Line[]; checks?: Check[];
 };
-export type VideoLesson = { title: string; guides: Guide[]; scenes: Scene[] };
+export type VideoLesson = { title: string; guides: Guide[]; scenes: Scene[]; quiz?: Check[] };
 export type DiagramContent = {
   title: string; summary: string;
   nodes: { id: string; label: string; kind: string; explanation: string }[];
@@ -42,7 +42,7 @@ export type Mode = 'text' | 'voice' | 'video';
 export const asMode = (v: string | null): Mode | undefined => (v === 'text' || v === 'voice' || v === 'video' ? v : undefined);
 export type SessionSummary = {
   id: number; title: string; topic: number | null; scan: number | null; characters: Character[]; created_at: string;
-  modes?: Mode[];
+  modes?: Mode[]; level?: Level;
 };
 export type Progress = {
   topics_started: number; topics_completed: number; lessons: number; questions: number; streak: number; points: number;
@@ -52,5 +52,7 @@ export type Progress = {
 export type Session = SessionSummary & {
   source_text: string; concepts: string[]; diagrams: Diagram[]; messages: Message[]; pictures?: string[];
   lessons: { text?: TextLesson; voice?: VoiceLesson; video?: VideoLesson };
+  /** The modes already made at each level. */
+  made?: Partial<Record<Level, Mode[]>>;
 };
 export type Scan = { id: number; title: string; text: string; concepts: string[] };

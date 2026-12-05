@@ -6,6 +6,7 @@ import { GuideAvatar, roleTitle } from '../../components/Guide';
 import { ErrorNote, Loading } from '../../components/ui';
 import { useAction } from '../../lib/hooks';
 import { canSpeak, getNarrator, sentences, speak, stopSpeaking } from '../../lib/speech';
+import { VideoQuiz } from './VideoQuiz';
 import { SceneDiagram } from './SceneDiagram';
 import { asPose, Teacher, type Pose } from './Teacher';
 import { clock, genderOf, guideOf, isExplainer, pitchFor, readingMs, sceneStarts } from './story';
@@ -18,7 +19,7 @@ const WORD_MS = 380;
 const key = (scene: number, line: number) => `${scene}:${line}`;
 
 /** Draws the doodle for each line in the background, two at a time, in the order they will be watched. */
-function usePictures(session: number | undefined, lesson: VideoLesson, pictures: string[], onPicture?: (k: string) => void) {
+function usePictures(session: number | undefined, lesson: VideoLesson, pictures: string[], onPicture?: (k: string) => void, level?: string) {
   const wanted = useMemo(() => lesson.scenes.flatMap((s, i) => s.lines.map((l, j) => (l.picture?.trim() ? key(i, j) : '')))
     .filter(Boolean).slice(0, MAX_PICTURES), [lesson]);
   const have = useRef(pictures);
@@ -38,7 +39,7 @@ function usePictures(session: number | undefined, lesson: VideoLesson, pictures:
         const k = queue.shift()!;
         const [s, l] = k.split(':');
         try {
-          await api.post(`/sessions/${session}/pictures/${s}/${l}/`, { request_id: newId() });
+          await api.post(`/sessions/${session}/pictures/${s}/${l}/${atLevel(level)}`, { request_id: newId() });
           if (alive) report.current?.(k);
         } catch {
           failed.push(k);
@@ -51,7 +52,7 @@ function usePictures(session: number | undefined, lesson: VideoLesson, pictures:
       if (alive) setState({ busy: false, failed });
     })();
     return () => { alive = false; };
-  }, [session, wanted, round]);
+  }, [session, wanted, round, level]);
 
   const drawn = wanted.filter((k) => pictures.includes(k)).length;
   return { ...state, drawn, total: wanted.length, retry: () => setRound((r) => r + 1) };
@@ -60,10 +61,14 @@ function usePictures(session: number | undefined, lesson: VideoLesson, pictures:
 type Props = {
   lesson: VideoLesson; session?: number; pictures?: string[]; onPicture?: (k: string) => void;
   onMessages?: (added: Message[]) => void;
+  /** The difficulty level of this video; its pictures are drawn for that level. */
+  level?: string;
 };
 
-/** Where the lesson is paused for the learner: a quick check after a scene, or a raised hand. */
-type Stop = { kind: 'quiz'; scene: number; picked: number } | { kind: 'hand'; question: string; reply: string };
+const atLevel = (level?: string) => (level ? `?level=${level}` : '');
+
+/** The lesson is paused while the learner asks a question. */
+type Stop = { kind: 'hand'; question: string; reply: string };
 
 export function VideoPlayer(props: Props) {
   if (!isExplainer(props.lesson)) {
@@ -77,11 +82,14 @@ export function VideoPlayer(props: Props) {
   return <Player {...props} />;
 }
 
-function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props) {
+function Player({ lesson, session, pictures = [], onPicture, onMessages, level }: Props) {
   const starts = useMemo(() => sceneStarts(lesson), [lesson]);
   const total = lesson.scenes.reduce((n, s) => n + s.lines.length, 0);
   const before = useMemo(() => lesson.scenes.map((_, i) => lesson.scenes.slice(0, i).reduce((n, s) => n + s.lines.length, 0)), [lesson]);
-  const quizzes = lesson.scenes.filter((s) => s.checks?.length).length;
+  // Videos made before the end-of-video quiz kept their questions in the scenes.
+  const quiz = useMemo(() => lesson.quiz?.length ? lesson.quiz : lesson.scenes.flatMap((s) => s.checks ?? []), [lesson]);
+  const [finished, setFinished] = useState(false);
+  const quizRef = useRef<HTMLDivElement>(null);
   const [at, setAt] = useState({ scene: 0, line: 0 });
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(!canSpeak());
@@ -89,12 +97,11 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
   const [cursor, setCursor] = useState({ key: '', sentence: -1, word: -1, start: 0, exact: false });
   const [full, setFull] = useState(false);
   const [stop, setStop] = useState<Stop | null>(null);
-  const [answers, setAnswers] = useState<Record<number, boolean>>({});
   const [saying, setSaying] = useState(false);
   const asking = useAction();
   const stage = useRef<HTMLDivElement>(null);
   const reduced = useReducedMotion() ?? false;
-  const drawing = usePictures(session, lesson, pictures, onPicture);
+  const drawing = usePictures(session, lesson, pictures, onPicture, level);
 
   const scene = lesson.scenes[at.scene];
   const line = scene.lines[at.line];
@@ -104,7 +111,6 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
   const teacher = guideOf(lesson, scene.guide) ?? speaker ?? lesson.guides[0];
   const lastLine = at.line === scene.lines.length - 1;
   const ended = lastLine && at.scene === lesson.scenes.length - 1;
-  const quizHere = lastLine && !!scene.checks?.length && !(at.scene in answers);
   const voiceIndex = speaker ? lesson.guides.indexOf(speaker) : lesson.guides.length;
   const pitch = pitchFor(speaker?.role);
   const gender = genderOf(speaker?.role);
@@ -117,11 +123,11 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
     const next = () => {
       if (!live) return;
       live = false;
-      // Like a teacher in class, the guide stops after some scenes to check you followed.
-      if (quizHere) {
+      // The lesson plays through without interruptions; the quiz comes after the last scene.
+      if (ended) {
         setPlaying(false);
-        setStop({ kind: 'quiz', scene: at.scene, picked: -1 });
-      } else if (ended) setPlaying(false);
+        setFinished(true);
+      }
       else if (lastLine) setAt({ scene: at.scene + 1, line: 0 });
       else setAt({ scene: at.scene, line: at.line + 1 });
     };
@@ -163,16 +169,16 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
       clearInterval(tick);
       stopSpeaking();
     };
-  }, [at, line, lineKey, ended, lastLine, quizHere, muted, pitch, gender, playing, voiceIndex]);
+  }, [at, line, lineKey, ended, lastLine, muted, pitch, gender, playing, voiceIndex]);
 
-  // What Nova says while the lesson is paused for you.
-  const check = stop?.kind === 'quiz' ? lesson.scenes[stop.scene].checks![0] : undefined;
-  const right = check && stop?.kind === 'quiz' && stop.picked === check.answer;
-  const reply = stop?.kind === 'hand' ? stop.reply : '';
-  const said = !stop ? ''
-    : check && stop.kind === 'quiz' ? (stop.picked < 0 ? `Quick check. ${check.question}`
-      : right ? `Exactly right! ${check.explain}` : `Not quite. The answer is: ${check.options[check.answer]}. ${check.explain}`)
-      : reply || 'Yes? What would you like to ask?';
+  // Bring the quiz into view when the video finishes.
+  useEffect(() => {
+    if (finished && quiz.length) quizRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [finished, quiz.length]);
+
+  // What the teacher says while the lesson is paused for you.
+  const reply = stop?.reply ?? '';
+  const said = !stop ? '' : reply || 'Yes? What would you like to ask?';
   const teacherIndex = Math.max(0, lesson.guides.indexOf(teacher));
   useEffect(() => {
     if (!said || muted) return;
@@ -198,24 +204,14 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
   };
 
   const toggle = () => {
-    if (!playing && ended) {
-      setAt({ scene: 0, line: 0 });
-      setAnswers({});
-    }
+    if (!playing && ended) setAt({ scene: 0, line: 0 });
     setStop(null);
     setPlaying(!playing);
   };
   const go = (n: number) => { setStop(null); setAt({ scene: n, line: 0 }); };
-  const pick = (i: number) => {
-    if (stop?.kind !== 'quiz' || stop.picked >= 0 || !check) return;
-    setAnswers((a) => ({ ...a, [stop.scene]: i === check.answer }));
-    setStop({ ...stop, picked: i });
-  };
   const resume = () => {
-    if (stop?.kind === 'quiz' && stop.scene < lesson.scenes.length - 1) setAt({ scene: stop.scene + 1, line: 0 });
-    const more = !(stop?.kind === 'quiz' && stop.scene === lesson.scenes.length - 1);
     setStop(null);
-    setPlaying(more);
+    setPlaying(true);
   };
   const raise = () => { setPlaying(false); setStop({ kind: 'hand', question: '', reply: '' }); };
   const ask = (question: string) => asking.run(async () => {
@@ -224,25 +220,23 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
     setStop((s) => (s?.kind === 'hand' ? { ...s, reply: answer.text } : s));
   });
 
-  const pose: Pose = stop?.kind === 'quiz' ? (stop.picked < 0 ? 'ask' : right ? 'cheer' : 'explain')
-    : stop?.kind === 'hand' ? (asking.busy ? 'think' : reply ? 'explain' : 'ask')
-      : playing ? asPose(line.action, line.picture?.trim() ? 'draw' : 'explain')
-        : ended && Object.keys(answers).length ? 'cheer' : 'idle';
+  const pose: Pose = stop ? (asking.busy ? 'think' : reply ? 'explain' : 'ask')
+    : playing ? asPose(line.action, line.picture?.trim() ? 'draw' : 'explain')
+      : ended && finished ? 'cheer' : 'idle';
   // The caption shows the sentence being spoken and marks the current word.
   const following = playing && cursor.key === lineKey;
   const spoken = following && cursor.sentence >= 0 ? sentences(line.text)[cursor.sentence] ?? line.text : line.text;
   const words = spoken.split(/\s+/).filter(Boolean);
   const current = following ? Math.min(cursor.word, words.length - 1) : -1;
-  const picture = session !== undefined && pictures.includes(lineKey) ? `/api/sessions/${session}/pictures/${at.scene}/${at.line}/` : undefined;
+  const picture = session !== undefined && pictures.includes(lineKey) ? `/api/sessions/${session}/pictures/${at.scene}/${at.line}/${atLevel(level)}` : undefined;
   const waiting = !picture && drawing.busy && !!line.picture?.trim();
   const draws = playing && pose === 'draw' && !reduced;
-  const score = Object.values(answers).filter(Boolean).length;
 
   return (
     <section className="card player">
       <h2>{lesson.title}</h2>
       <p className="muted">
-        {`Taught by ${lesson.guides.map((g) => `${g.name}, ${roleTitle(g.role)}`).join(' and ')}. The lesson stops to check you are following, and you can raise your hand at any time.`}
+        {`Taught by ${lesson.guides.map((g) => `${g.name}, ${roleTitle(g.role)}`).join(' and ')}. You can raise your hand at any time${quiz.length ? `, and a ${quiz.length}-question quiz follows the video` : ''}.`}
       </p>
       <div ref={stage} className={full ? 'xstage full' : 'xstage'} onDoubleClick={fullscreen}>
         <div className="x-frame" role="group" aria-label={`Scene ${at.scene + 1} of ${lesson.scenes.length}: ${scene.heading}`}>
@@ -268,26 +262,7 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
             {waiting && <span className="x-drawing"><span className="spinner" /> Drawing this picture…</span>}
           </div>
           <Teacher role={teacher.role} pose={pose} name={teacher.name} talking={(playing && speaker === teacher) || saying} />
-          {check && stop?.kind === 'quiz' && (
-            <div className="x-pause" role="group" aria-label="Quick check">
-              <span className="x-kind">Quick check</span>
-              <p className="x-q">{check.question}</p>
-              <div className="x-options">
-                {check.options.map((o, i) => (
-                  <button key={i} disabled={stop.picked >= 0}
-                    className={stop.picked < 0 ? 'x-option' : i === check.answer ? 'x-option right' : i === stop.picked ? 'x-option wrong' : 'x-option'}
-                    onClick={() => pick(i)}>{o}</button>
-                ))}
-              </div>
-              {stop.picked >= 0 && (
-                <>
-                  <p className="x-feedback" aria-live="polite"><strong>{right ? 'Exactly right!' : 'Not quite.'}</strong> {check.explain}</p>
-                  <button onClick={resume}>{stop.scene === lesson.scenes.length - 1 ? 'Finish' : 'Continue the lesson'}</button>
-                </>
-              )}
-            </div>
-          )}
-          {stop?.kind === 'hand' && (
+          {stop && (
             <div className="x-pause" role="group" aria-label="Ask your teacher">
               <span className="x-kind">Your question</span>
               {reply ? (
@@ -328,9 +303,6 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
           )}
           <span className="x-chip time">{clock(starts[at.scene])}</span>
           {drawing.busy && <span className="x-chip status">Drawing pictures {drawing.drawn}/{drawing.total}</span>}
-          {!drawing.busy && quizzes > 0 && Object.keys(answers).length > 0 && (
-            <span className="x-chip status">Score {score}/{quizzes}</span>
-          )}
           {session !== undefined && !stop && (
             <button className="x-hand" onClick={raise} aria-label="Raise your hand" title="Raise your hand to ask a question">✋</button>
           )}
@@ -348,7 +320,7 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
         <button onClick={toggle}>{playing ? '⏸ Pause' : ended && !stop ? '↻ Watch again' : '▶ Play'}</button>
         <button className="ghost" disabled={!at.scene} onClick={() => go(at.scene - 1)}>Previous scene</button>
         <button className="ghost" disabled={at.scene === lesson.scenes.length - 1} onClick={() => go(at.scene + 1)}>Next scene</button>
-        {session !== undefined && <button className="ghost" disabled={stop?.kind === 'hand'} onClick={raise}>✋ Raise hand</button>}
+        {session !== undefined && <button className="ghost" disabled={!!stop} onClick={raise}>✋ Raise hand</button>}
         {canSpeak() && (
           <button className="ghost" aria-pressed={!muted} onClick={() => setMuted(!muted)}>
             {muted ? 'Voice off' : 'Voice on'}
@@ -359,7 +331,9 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
         </button>
         <button className="ghost" onClick={fullscreen}>{full ? 'Exit full screen' : 'Full screen'}</button>
         <span className="muted">Scene {at.scene + 1} of {lesson.scenes.length}</span>
-        {quizzes > 0 && <span className="muted">Quick checks: {score} of {quizzes} right</span>}
+        {quiz.length > 0 && !finished && (
+          <button className="ghost" onClick={() => { setPlaying(false); setFinished(true); }}>Skip to quiz</button>
+        )}
       </div>
       {!drawing.busy && drawing.failed.length > 0 && (
         <div className="row">
@@ -367,13 +341,13 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages }: Props
           <button className="ghost" onClick={drawing.retry}>Try again</button>
         </div>
       )}
+      {finished && quiz.length > 0 && <div ref={quizRef}><VideoQuiz questions={quiz} /></div>}
       <details>
         <summary>Full script</summary>
         {lesson.scenes.map((s, i) => (
           <div key={i}>
             <h3>{i + 1}. {s.heading}</h3>
             {s.lines.map((l, j) => <p key={j}><strong>{guideOf(lesson, l.speaker)?.name ?? 'Narrator'}:</strong> {l.text}</p>)}
-            {s.checks?.map((c, j) => <p key={`c${j}`}><em>Quick check: {c.question}</em> ({c.options[c.answer]})</p>)}
           </div>
         ))}
       </details>

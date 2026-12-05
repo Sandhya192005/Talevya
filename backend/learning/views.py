@@ -10,16 +10,18 @@ from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from accounts.models import Profile
 from ai import prompts, schemas
 from ai.jobs import run_once
 from ai.prompts import Context
 from ai.providers import get_provider
 from ai.requests import AIThrottle
-from learning.models import Character, ChatMessage, Diagram, LearningSession, Lesson, Picture
+from learning.models import Character, ChatMessage, Diagram, LearningSession, Lesson, Level, Picture
 from learning.serializers import (
     AskSerializer,
     CharacterSerializer,
     DiagramSerializer,
+    LevelSerializer,
     MessageSerializer,
     NewSessionSerializer,
     ReviseSerializer,
@@ -40,7 +42,12 @@ def context(session):
         parent=session.parent_title,
         source=session.source_text,
         cast=[f"{c.name} ({c.get_kind_display()})" for c in session.characters.all()],
+        level=session.level,
     )
+
+
+def lessons_at_level(session):
+    return {x.mode: x.content for x in session.lessons.filter(level=session.level)}
 
 
 def validated(serializer_class, request):
@@ -117,6 +124,8 @@ class SessionList(APIView):
         s = NewSessionSerializer(data=request.data, user=request.user)
         s.is_valid(raise_exception=True)
         topic, scan = s.validated_data.get("topic"), s.validated_data.get("scan")
+        profile_level = Profile.objects.filter(user=request.user).values_list("level", flat=True).first()
+        level = s.validated_data.get("level") or profile_level or Level.BEGINNER
         with transaction.atomic():
             session = LearningSession.objects.create(
                 user=request.user,
@@ -125,22 +134,39 @@ class SessionList(APIView):
                 title=(topic or scan).title,
                 parent_title=topic.parent.title if topic and topic.parent else "",
                 source_text=scan.text if scan else "",
+                level=level,
             )
             session.characters.set(s.validated_data["characters"])
         return Response(SessionSerializer(session).data, status=201)
 
 
+def detail(session):
+    data = SessionSerializer(session).data
+    data["source_text"] = session.source_text
+    data["concepts"] = session.scan.concepts if session.scan else []
+    data["lessons"] = lessons_at_level(session)
+    # Which modes are ready at each level, so the learner can see what they can compare.
+    made = {level: [] for level in Level.values}
+    for level, mode in session.lessons.values_list("level", "mode"):
+        made[level].append(mode)
+    data["made"] = {level: sorted(modes) for level, modes in made.items()}
+    data["diagrams"] = DiagramSerializer(session.diagrams.all(), many=True).data
+    data["messages"] = MessageSerializer(session.messages.all(), many=True).data
+    pictures = session.pictures.filter(level=session.level).values_list("scene", "line")
+    data["pictures"] = [f"{s}:{n}" for s, n in pictures]
+    return data
+
+
 class SessionDetail(APIView):
     def get(self, request, pk):
+        return Response(detail(get_session(request, pk)))
+
+    def patch(self, request, pk):
+        """Switch the difficulty level; lessons already made at other levels are kept."""
         session = get_session(request, pk)
-        data = SessionSerializer(session).data
-        data["source_text"] = session.source_text
-        data["concepts"] = session.scan.concepts if session.scan else []
-        data["lessons"] = {x.mode: x.content for x in session.lessons.all()}
-        data["diagrams"] = DiagramSerializer(session.diagrams.all(), many=True).data
-        data["messages"] = MessageSerializer(session.messages.all(), many=True).data
-        data["pictures"] = [f"{s}:{n}" for s, n in session.pictures.values_list("scene", "line")]
-        return Response(data)
+        session.level = validated(LevelSerializer, request)["level"]
+        session.save(update_fields=["level"])
+        return Response(detail(session))
 
     def delete(self, request, pk):
         get_session(request, pk).delete()
@@ -156,7 +182,8 @@ class LessonView(AIView):
         if mode not in schemas.LESSONS:
             raise Http404
         session = get_session(request, pk)
-        lesson = session.lessons.filter(mode=mode).first()
+        level = session.level
+        lesson = session.lessons.filter(mode=mode, level=level).first()
         if lesson:
             return Response(lesson.content)
         ctx = context(session)
@@ -165,14 +192,14 @@ class LessonView(AIView):
             return get_provider().generate_json(schemas.LESSONS[mode], prompts.lesson(ctx, mode), ctx)
 
         def save(output):
-            return Lesson.objects.create(session=session, mode=mode, content=output.model_dump()).content
+            return Lesson.objects.create(session=session, mode=mode, level=level, content=output.model_dump()).content
 
-        return Response(run_once(request.user, f"lesson:{session.pk}:{mode}", call, save), status=201)
+        return Response(run_once(request.user, f"lesson:{session.pk}:{level}:{mode}", call, save), status=201)
 
 
 def answer(request, session, rid, message, kind, reference=""):
     ctx = context(session)
-    lessons = {x.mode: x.content for x in session.lessons.all()}
+    lessons = lessons_at_level(session)
     diagram = session.diagrams.last()
     material = json.dumps({"lessons": lessons, "diagram": diagram.content if diagram else None})
     recent = list(session.messages.order_by("-id")[:HISTORY])[::-1]
@@ -272,23 +299,35 @@ class PictureView(APIView):
 
     throttle_classes = [PictureThrottle]
 
+    @staticmethod
+    def level(request, session):
+        """Pictures belong to the video of one level; the page names it so a level switch cannot mix them up."""
+        level = request.query_params.get("level") or session.level
+        if level not in Level.values:
+            raise ValidationError("Unknown level.")
+        return level
+
     def get(self, request, pk, scene, line):
-        picture = get_object_or_404(Picture, session=get_session(request, pk), scene=scene, line=line)
+        session = get_session(request, pk)
+        level = self.level(request, session)
+        picture = get_object_or_404(Picture, session=session, level=level, scene=scene, line=line)
         response = HttpResponse(bytes(picture.image), content_type="image/webp")
         response["Cache-Control"] = "private, max-age=86400"
         return response
 
     def post(self, request, pk, scene, line):
         session = get_session(request, pk)
-        video = session.lessons.filter(mode="video").first()
+        level = self.level(request, session)
+        video = session.lessons.filter(mode="video", level=level).first()
         scenes = video.content.get("scenes", []) if video else []
         lines = scenes[scene].get("lines", []) if scene < len(scenes) else []
         description = (lines[line].get("picture") or "").strip() if line < len(lines) else ""
         if not description:
             raise ValidationError("This line has no picture to draw.")
-        if session.pictures.filter(scene=scene, line=line).exists():
+        pictures = session.pictures.filter(level=level)
+        if pictures.filter(scene=scene, line=line).exists():
             return Response({"scene": scene, "line": line})
-        if session.pictures.count() >= PICTURES_PER_VIDEO:
+        if pictures.count() >= PICTURES_PER_VIDEO:
             raise ValidationError("This video already has all its pictures.")
 
         def call():
@@ -297,9 +336,9 @@ class PictureView(APIView):
         def save(image):
             try:
                 with transaction.atomic():
-                    Picture.objects.create(session=session, scene=scene, line=line, image=image)
+                    Picture.objects.create(session=session, level=level, scene=scene, line=line, image=image)
             except IntegrityError:
                 pass
             return {"scene": scene, "line": line}
 
-        return Response(run_once(request.user, f"picture:{session.pk}:{scene}:{line}", call, save), status=201)
+        return Response(run_once(request.user, f"picture:{session.pk}:{level}:{scene}:{line}", call, save), status=201)
