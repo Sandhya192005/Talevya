@@ -542,19 +542,42 @@ test('search: finds a topic as you type, or starts a new one', async () => {
   expect(JSON.parse(post[1].body).title).toBe('Rust');
 });
 
-test('sign-in page: the top-right Create account button switches to sign up', async () => {
+test('auth page: one clear Log in / Sign up switch, with the top-right button doing the same', async () => {
   fetchMock.mockImplementation(async (url: string) => (String(url).includes('/auth/me/') ? json(200, { user: null }) : json(404, {})));
   at('/');
   render(<App />);
   expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Log in' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy();
   expect(screen.queryByLabelText('Name')).toBeNull();
   const top = within(screen.getByRole('navigation', { name: 'Account' }));
-  fireEvent.click(top.getByRole('button', { name: 'Create account' }));
-  expect(screen.getByRole('heading', { name: 'Create your free account' })).toBeTruthy();
+  fireEvent.click(top.getByRole('button', { name: 'Sign up' }));
+  expect(screen.getByRole('heading', { name: 'Welcome to Talevya' })).toBeTruthy();
+  expect(screen.queryByText(/Create your free account/)).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Sign up' }).getAttribute('aria-selected')).toBe('true');
   expect(document.activeElement).toBe(screen.getByLabelText('Name'));
-  expect(screen.getByRole('tab', { name: 'Create account' }).getAttribute('aria-selected')).toBe('true');
-  fireEvent.click(top.getByRole('button', { name: 'Sign in' }));
+  expect(screen.getByRole('button', { name: 'Create account' })).toBeTruthy();
+  // The top-right button now offers the other way back.
+  fireEvent.click(top.getByRole('button', { name: 'Log in' }));
   expect(screen.queryByLabelText('Name')).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
+  expect(screen.getByLabelText('Name')).toBeTruthy();
+});
+
+test('auth page: the password can be shown, and sign up rates its strength', async () => {
+  fetchMock.mockImplementation(async (url: string) => (String(url).includes('/auth/me/') ? json(200, { user: null }) : json(404, {})));
+  at('/');
+  render(<App />);
+  const password = (await screen.findByLabelText('Password')) as HTMLInputElement;
+  expect(password.type).toBe('password');
+  fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+  expect(password.type).toBe('text');
+  fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
+  expect((screen.getByLabelText('Password') as HTMLInputElement).type).toBe('password');
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'short' } });
+  expect(screen.getByText('Password strength: Too short')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Longer-Pass-2026' } });
+  expect(screen.getByText('Password strength: Strong')).toBeTruthy();
 });
 
 test('profile: edit your details, save them, and the top bar follows', async () => {
@@ -713,4 +736,37 @@ test('diagram: highlighted boxes glow and are always visible, the others step ba
   const first = render(<SceneDiagram scene={boxScene} line={1} reduced />).container;
   expect(first.querySelector('.link.hot')).toBeNull();
   expect(first.querySelectorAll('.link.dim').length).toBeGreaterThan(0);
+});
+
+test('video: the board can switch from the picture to the highlighted diagram, and the choice stays', () => {
+  fetchMock.mockImplementation(async () => json(201, {}));
+  const { container } = render(<VideoPlayer lesson={play} session={7} pictures={['0:0', '0:1', '1:0']} />);
+  // The title scene has no diagram, so there is nothing to switch.
+  expect(screen.queryByRole('group', { name: 'Show on the board' })).toBeNull();
+  fireEvent.click(screen.getByText('Next scene'));
+  const board = screen.getByRole('group', { name: 'Show on the board' });
+  const picture = within(board).getByRole('button', { name: /Picture/ });
+  const diagram = within(board).getByRole('button', { name: /Diagram/ });
+  expect(picture.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('.x-doodle')).toBeTruthy();
+  fireEvent.click(diagram);
+  expect(diagram.getAttribute('aria-pressed')).toBe('true');
+  const svg = [...container.querySelectorAll('svg.x-diagram')].at(-1)!;
+  expect(svg.querySelector('.part.focus .part-label')?.textContent).toBe('SRV');
+  // Going back and forth between scenes keeps the diagram.
+  fireEvent.click(screen.getByText('Previous scene'));
+  fireEvent.click(screen.getByText('Next scene'));
+  expect(within(screen.getByRole('group', { name: 'Show on the board' })).getByRole('button', { name: /Diagram/ })
+    .getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(within(screen.getByRole('group', { name: 'Show on the board' })).getByRole('button', { name: /Picture/ }));
+  expect([...container.querySelectorAll('.x-doodle')].at(-1)?.getAttribute('src')).toBe('/api/sessions/7/pictures/1/0/');
+});
+
+test('video: on a line without a picture the diagram shows and Picture cannot be chosen', () => {
+  fetchMock.mockImplementation(async () => json(502, {}));
+  render(<VideoPlayer lesson={play} session={7} pictures={['0:0', '0:1']} />);
+  fireEvent.click(screen.getByText('Next scene'));
+  const board = screen.getByRole('group', { name: 'Show on the board' });
+  expect((within(board).getByRole('button', { name: /Picture/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect(within(board).getByRole('button', { name: /Diagram/ }).getAttribute('aria-pressed')).toBe('true');
 });
