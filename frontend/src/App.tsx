@@ -1,12 +1,16 @@
 import { lazy, Suspense } from 'react';
-import { BrowserRouter, Link, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { api } from './api/client';
 import type { User } from './api/types';
+import { Shell } from './components/Shell';
 import { ErrorNote, Loading } from './components/ui';
 import { useLoad } from './lib/hooks';
 import { AuthPage } from './pages/AuthPage';
 import { HistoryPage } from './pages/HistoryPage';
-import { HomePage } from './pages/HomePage';
+import { DashboardPage } from './pages/DashboardPage';
+import { ExplorePage } from './pages/ExplorePage';
+import { ProfilePage } from './pages/ProfilePage';
+import { ProgressPage } from './pages/ProgressPage';
 import { ScanPage } from './pages/ScanPage';
 import { TopicPage } from './pages/TopicPage';
 
@@ -20,17 +24,13 @@ export function App() {
   const signOut = () => api.post('/auth/logout/').finally(() => window.location.assign('/'));
   return (
     <BrowserRouter>
-      <header>
-        <Link className="brand" to="/">📖 Talevya</Link>
-        <nav>
-          <Link to="/scan">Scan</Link>
-          <Link to="/history">History</Link>
-          <button className="link" onClick={signOut}>Sign out</button>
-        </nav>
-      </header>
+      <Shell user={data.user} onSignOut={signOut}>
       <Suspense fallback={<Loading />}>
         <Routes>
-          <Route path="/" element={<HomePage />} />
+          <Route path="/" element={<DashboardPage />} />
+          <Route path="/explore" element={<ExplorePage />} />
+          <Route path="/progress" element={<ProgressPage />} />
+          <Route path="/profile" element={<ProfilePage onUser={(u) => setData({ user: { ...data.user!, ...u } })} />} />
           <Route path="/topics/:id" element={<TopicPage />} />
           <Route path="/sessions/:id" element={<SessionPage />} />
           <Route path="/scan" element={<ScanPage />} />
@@ -38,6 +38,7 @@ export function App() {
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>
+      </Shell>
     </BrowserRouter>
   );
 }

@@ -1,6 +1,12 @@
-export type User = { id: number; email: string; name: string };
+export type User = { id: number; email: string; name: string; color?: string };
+export type Level = 'beginner' | 'intermediate' | 'advanced';
+export type Profile = {
+  name: string; email: string; joined: string; role: string; level: Level; goal: string; bio: string;
+  interests: string[]; color: string; colors: string[];
+};
 export type Topic = {
   id: number; title: string; description: string; emoji: string; optional: boolean; parent: number | null;
+  custom?: boolean;
 };
 export type TopicDetail = Topic & { subtopics: Topic[]; parent_title: string; can_suggest: boolean };
 export type Character = { id: number; name: string; emoji: string; kind: string; role: string };
@@ -33,8 +39,15 @@ export type DiagramContent = {
 export type Diagram = { version: number; request: string; content: DiagramContent };
 export type Message = { id: number; role: 'learner' | 'teacher'; text: string };
 export type Mode = 'text' | 'voice' | 'video';
+export const asMode = (v: string | null): Mode | undefined => (v === 'text' || v === 'voice' || v === 'video' ? v : undefined);
 export type SessionSummary = {
   id: number; title: string; topic: number | null; scan: number | null; characters: Character[]; created_at: string;
+  modes?: Mode[];
+};
+export type Progress = {
+  topics_started: number; topics_completed: number; lessons: number; questions: number; streak: number; points: number;
+  overall: number;
+  week?: { day: string; lessons: number; questions: number }[];
 };
 export type Session = SessionSummary & {
   source_text: string; concepts: string[]; diagrams: Diagram[]; messages: Message[]; pictures?: string[];
