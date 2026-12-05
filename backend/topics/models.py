@@ -17,6 +17,8 @@ class Topic(models.Model):
     title = models.CharField(max_length=120)
     description = models.CharField(max_length=300, blank=True)
     emoji = models.CharField(max_length=16, default="📘")
+    # Other names people search for, such as "AI" or "ML", separated by commas.
+    keywords = models.CharField(max_length=200, blank=True)
     optional = models.BooleanField(default=False)
     position = models.PositiveIntegerField(default=0)
 
