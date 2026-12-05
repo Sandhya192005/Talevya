@@ -18,9 +18,9 @@ const EASE = [0.2, 0, 0, 1] as const;
  * An architecture diagram that builds as the guides speak: parts pop in when mentioned,
  * links draw themselves, and small packets travel along them to show data moving.
  */
-export function SceneDiagram({ scene, line, reduced }: { scene: Scene; line: number; reduced: boolean }) {
+export function SceneDiagram({ scene, line, reduced, topic = '' }: { scene: Scene; line: number; reduced: boolean; topic?: string }) {
   const at = useMemo(() => place(scene), [scene]);
-  const hot = highlighted(scene, line);
+  const hot = highlighted(scene, line, topic);
   // A part being talked about is always on screen, even if the script forgot to bring it in.
   const on = new Set([...shown(scene, line), ...hot]);
   const named = scene.parts.filter((p) => hot.has(p.id)).map((p) => p.label);
@@ -56,9 +56,10 @@ export function SceneDiagram({ scene, line, reduced }: { scene: Scene; line: num
           <motion.g key={z.id} className={`zone z-${z.style}`} {...(reduced ? {} : { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.6 } })}>
             <rect x={r.x} y={r.y} width={r.w} height={r.h} rx="20" />
             <g className="zone-tab">
-              <rect x={r.x + 12} y={r.y - 13} width={z.label.length * 7.4 + 38} height="26" rx="13" />
+              <rect x={r.x + 12} y={r.y - 13} width={r.tab} height="26" rx="13" />
               <Icon name={ZONE_ICONS[z.style] ?? 'package'} size={15} x={r.x + 21} y={r.y - 7.5} />
-              <text x={r.x + 41} y={r.y + 4.5}>{z.label}</text>
+              <text x={r.x + 41} y={r.y + 4.5}>{r.label}</text>
+              {r.label !== z.label && <title>{z.label}</title>}
             </g>
           </motion.g>
         );
@@ -80,14 +81,16 @@ export function SceneDiagram({ scene, line, reduced }: { scene: Scene; line: num
             ))}
             {broken && (
               <motion.g className="fail" {...appear(0.6)} style={{ transformOrigin: `${l.mid.x}px ${l.mid.y}px` }}>
-                <circle cx={l.mid.x} cy={l.mid.y + (l.label ? 20 : 0)} r="10" />
-                <path d={`M${l.mid.x - 4},${l.mid.y + (l.label ? 20 : 0) - 4}l8,8m0,-8l-8,8`} />
+                <circle cx={l.mid.x} cy={l.mid.y + (l.label ? l.h / 2 + 11 : 0)} r="10" />
+                <path d={`M${l.mid.x - 4},${l.mid.y + (l.label ? l.h / 2 + 11 : 0) - 4}l8,8m0,-8l-8,8`} />
               </motion.g>
             )}
             {l.label && (
               <motion.g className="link-label" {...appear(0.4)} style={{ transformOrigin: `${l.mid.x}px ${l.mid.y}px` }}>
-                <rect x={l.mid.x - (l.label.length * 7 + 16) / 2} y={l.mid.y - 10} width={l.label.length * 7 + 16} height="20" rx="10" />
-                <text x={l.mid.x} y={l.mid.y + 4}>{l.label}</text>
+                <rect x={l.mid.x - l.w / 2} y={l.mid.y - l.h / 2} width={l.w} height={l.h} rx="10" />
+                <text x={l.mid.x} y={l.mid.y + 4 - (7 * (l.lines.length - 1))}>
+                  {l.lines.map((t, n) => <tspan key={n} x={l.mid.x} dy={n ? 14 : 0}>{t}</tspan>)}
+                </text>
               </motion.g>
             )}
           </g>
@@ -107,7 +110,9 @@ export function SceneDiagram({ scene, line, reduced }: { scene: Scene; line: num
             <rect x={left} y={top} width={TILE} height={TILE} rx="16" fill={`url(#tile-${family(p.icon)})`} filter="url(#lift)" />
             <rect className="gloss" x={left + 5} y={top + 4} width={TILE - 10} height={TILE / 2.6} rx="11" />
             <g className="glyph"><Icon name={p.icon} size={34} x={x - 17} y={y - 17} /></g>
-            <text className="part-label" x={x} y={y + TILE / 2 + 19}>{p.label}</text>
+            <text className="part-label" x={x} y={y + TILE / 2 + 19}>
+              {at.parts[p.id].lines.map((t, n) => <tspan key={n} x={x} dy={n ? 16 : 0}>{t}</tspan>)}
+            </text>
           </motion.g>
         );
       })}

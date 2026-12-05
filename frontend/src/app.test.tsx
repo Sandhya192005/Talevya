@@ -10,7 +10,7 @@ import { Camera } from './features/scan/Camera';
 import { cameraError } from './features/scan/cameraError';
 import { boxFrom, rotatedSize, usable } from './features/scan/crop';
 import { TextView } from './features/text/TextView';
-import { highlighted, place, shown } from './features/video/diagram';
+import { highlighted, place, shown, wrap } from './features/video/diagram';
 import { SceneDiagram } from './features/video/SceneDiagram';
 import { VideoPlayer } from './features/video/VideoPlayer';
 import { VoiceView } from './features/voice/VoiceView';
@@ -153,7 +153,8 @@ test('video: a doodle is drawn for every line, in watching order, and shown when
   const onPicture = vi.fn();
   const { container, rerender } = render(<VideoPlayer lesson={play} session={7} pictures={['0:1']} onPicture={onPicture} />);
   expect(container.querySelector('.x-doodle')).toBeNull();
-  expect(container.querySelector('svg.x-diagram')).toBeTruthy();
+  // The title scene has nothing to draw, so it shows a title card until its picture is ready.
+  expect(container.querySelector('.x-titlecard')).toBeTruthy();
   await waitFor(() => expect(onPicture).toHaveBeenCalledTimes(2));
   expect(fetchMock.mock.calls.map((c) => c[0])).toEqual(['/api/sessions/7/pictures/0/0/', '/api/sessions/7/pictures/1/0/']);
   expect(onPicture.mock.calls.map((c) => c[0])).toEqual(['0:0', '1:0']);
@@ -705,7 +706,7 @@ const boxScene = scene('diagram', 'What goes in the box', [
 });
 
 test('diagram: the highlight follows what the sentence names, not a wrong focus from the AI', () => {
-  const hot = (line: number) => [...highlighted(boxScene, line)].sort();
+  const hot = (line: number) => [...highlighted(boxScene, line, 'Docker in 60 seconds')].sort();
   // Names three parts (one in the plural) although the AI said "image".
   expect(hot(0)).toEqual(['code', 'conf', 'libs']);
   // Names the image although the AI said "container".
@@ -738,7 +739,7 @@ test('diagram: boxes that have not appeared yet are not highlighted early, and n
 });
 
 test('diagram: highlighted boxes glow and are always visible, the others step back', () => {
-  const { container } = render(<SceneDiagram scene={boxScene} line={2} reduced />);
+  const { container } = render(<SceneDiagram scene={boxScene} line={2} reduced topic="Docker in 60 seconds" />);
   const svg = container.querySelector('svg')!;
   // The engine was never brought in by "show", but it is being talked about, so it is on screen and glowing.
   expect([...svg.querySelectorAll('.part.focus .part-label')].map((e) => e.textContent)).toEqual(['Docker Engine']);
@@ -746,7 +747,7 @@ test('diagram: highlighted boxes glow and are always visible, the others step ba
   expect(svg.querySelectorAll('.part.dim').length).toBeGreaterThan(0);
   expect(svg.getAttribute('aria-label')).toContain('Highlighted: Docker Engine.');
   cleanup();
-  const first = render(<SceneDiagram scene={boxScene} line={1} reduced />).container;
+  const first = render(<SceneDiagram scene={boxScene} line={1} reduced topic="Docker in 60 seconds" />).container;
   expect(first.querySelector('.link.hot')).toBeNull();
   expect(first.querySelectorAll('.link.dim').length).toBeGreaterThan(0);
 });
@@ -782,4 +783,44 @@ test('video: on a line without a picture the diagram shows and Picture cannot be
   const board = screen.getByRole('group', { name: 'Show on the board' });
   expect((within(board).getByRole('button', { name: /Picture/ }) as HTMLButtonElement).disabled).toBe(true);
   expect(within(board).getByRole('button', { name: /Diagram/ }).getAttribute('aria-pressed')).toBe('true');
+});
+
+test('diagram: a distinctive word of a box name counts, but not the topic name or common words', () => {
+  const sc = scene('analogy', 'Like an orchestra', [
+    ['g1', 'The conductor brings in a substitute immediately.', [], 'sub'],
+    ['g1', 'Kubernetes restarts every container for you.', [], ''],
+  ], {
+    parts: [
+      { id: 'cond', label: 'Conductor', icon: 'user', zone: '' },
+      { id: 'sub', label: 'Substitute player', icon: 'user', zone: '' },
+      { id: 'kc', label: 'Kubernetes cluster', icon: 'network', zone: '' },
+    ],
+  });
+  expect([...highlighted(sc, 0, 'Kubernetes basics')].sort()).toEqual(['cond', 'sub']);
+  // "Kubernetes" is the topic, so it does not light up "Kubernetes cluster" on its own.
+  expect([...highlighted(sc, 1, 'Kubernetes basics')]).toEqual([]);
+});
+
+test('diagram: long names wrap onto two lines and zones are as wide as their names', () => {
+  expect(wrap('etcd key-value store', 14)).toEqual(['etcd key-value', 'store']);
+  expect(wrap('Errors returned to all the users', 13)).toEqual(['Errors', 'returned to…']);
+  const sc = scene('diagram', 'Busy', [['g1', 'Look.']], {
+    zones: [{ id: 'w', label: 'Worker nodes in the production cluster', style: 'cluster' }],
+    parts: [{ id: 'n', label: 'Worker node one', icon: 'server', zone: 'w' }, { id: 'u', label: 'Users', icon: 'user', zone: '' }],
+    links: [{ source: 'u', target: 'n', label: 'requests from many users', style: 'flow' }],
+  });
+  const at = place(sc);
+  expect(at.parts.n.lines).toEqual(['Worker node', 'one']);
+  expect(at.zones.w.w).toBeGreaterThanOrEqual(at.zones.w.tab + 28);
+  expect(at.zones.w.label.endsWith('…')).toBe(true);
+  expect(at.links[0].lines.length).toBe(2);
+  const { container } = render(<SceneDiagram scene={sc} line={0} reduced />);
+  expect([...container.querySelectorAll('.part-label tspan')].map((t) => t.textContent)).toEqual(['Worker node', 'one', 'Users']);
+});
+
+test('video: a scene with nothing to draw shows a title card instead of an empty board', () => {
+  const { container } = render(<VideoPlayer lesson={play} />);
+  expect(container.querySelector('.x-titlecard')?.textContent).toContain('Docker in 60 seconds');
+  expect(container.querySelector('.x-titlecard')?.textContent).toContain('with Maya and Nova');
+  expect(screen.queryByRole('group', { name: 'Show on the board' })).toBeNull();
 });
