@@ -94,6 +94,8 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages, level }
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(!canSpeak());
   const [subtitles, setSubtitles] = useState(true);
+  // What the board shows when a line has an AI picture: the picture, or the diagram with its highlighted parts.
+  const [board, setBoard] = useState<'picture' | 'diagram'>('picture');
   const [cursor, setCursor] = useState({ key: '', sentence: -1, word: -1, start: 0, exact: false });
   const [full, setFull] = useState(false);
   const [stop, setStop] = useState<Stop | null>(null);
@@ -229,7 +231,9 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages, level }
   const words = spoken.split(/\s+/).filter(Boolean);
   const current = following ? Math.min(cursor.word, words.length - 1) : -1;
   const picture = session !== undefined && pictures.includes(lineKey) ? `/api/sessions/${session}/pictures/${at.scene}/${at.line}/${atLevel(level)}` : undefined;
-  const waiting = !picture && drawing.busy && !!line.picture?.trim();
+  const hasDiagram = scene.parts.length > 0;
+  const showPicture = !!picture && (board === 'picture' || !hasDiagram);
+  const waiting = !picture && board === 'picture' && drawing.busy && !!line.picture?.trim();
   const draws = playing && pose === 'draw' && !reduced;
 
   return (
@@ -247,7 +251,7 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages, level }
           </div>
           <div className="x-card">
             <AnimatePresence initial={false}>
-              {picture ? (
+              {showPicture ? (
                 <motion.img key={picture} className="x-doodle" src={picture} alt={line.picture}
                   initial={reduced ? false : draws ? { clipPath: 'inset(0 100% 0 0)', scale: 1 } : { opacity: 0, scale: 1.01 }}
                   animate={{ opacity: 1, clipPath: 'inset(0 0% 0 0)', scale: reduced ? 1 : 1.05 }} exit={{ opacity: 0 }}
@@ -260,6 +264,18 @@ function Player({ lesson, session, pictures = [], onPicture, onMessages, level }
               )}
             </AnimatePresence>
             {waiting && <span className="x-drawing"><span className="spinner" /> Drawing this picture…</span>}
+            {hasDiagram && (
+              <div className="x-board" role="group" aria-label="Show on the board">
+                <button type="button" aria-pressed={showPicture} disabled={!picture}
+                  title={picture ? 'Show the picture' : 'This line has no picture'} onClick={() => setBoard('picture')}>
+                  <span aria-hidden>🖼️</span> Picture
+                </button>
+                <button type="button" aria-pressed={!showPicture} title="Show the diagram, with the parts being talked about highlighted"
+                  onClick={() => setBoard('diagram')}>
+                  <span aria-hidden>📊</span> Diagram
+                </button>
+              </div>
+            )}
           </div>
           <Teacher role={teacher.role} pose={pose} name={teacher.name} talking={(playing && speaker === teacher) || saying} />
           {stop && (

@@ -10,7 +10,8 @@ import { Camera } from './features/scan/Camera';
 import { cameraError } from './features/scan/cameraError';
 import { boxFrom, rotatedSize, usable } from './features/scan/crop';
 import { TextView } from './features/text/TextView';
-import { place, shown } from './features/video/diagram';
+import { highlighted, place, shown } from './features/video/diagram';
+import { SceneDiagram } from './features/video/SceneDiagram';
 import { VideoPlayer } from './features/video/VideoPlayer';
 import { VoiceView } from './features/voice/VoiceView';
 import { listen, parseCommand, sentences, speak, START_LIMIT_MS, stopSpeaking } from './lib/speech';
@@ -297,7 +298,7 @@ test('video: the diagram builds as the guides speak, inside its zones, with fail
   fireEvent.click(screen.getByText('Next scene'));
   // The previous scene may still be fading out, so take the newest diagram.
   const svg = [...container.querySelectorAll('svg.x-diagram')].at(-1)!;
-  expect(svg.getAttribute('aria-label')).toBe('Diagram: APP, SRV. APP deploy SRV (fails).');
+  expect(svg.getAttribute('aria-label')).toBe('Diagram: APP, SRV. APP deploy SRV (fails). Highlighted: SRV.');
   expect(svg.querySelectorAll('.part').length).toBe(2);
   expect(svg.querySelector('.part.focus .part-label')?.textContent).toBe('SRV');
   expect(svg.querySelector('.l-broken .fail')).toBeTruthy();
@@ -541,19 +542,55 @@ test('search: finds a topic as you type, or starts a new one', async () => {
   expect(JSON.parse(post[1].body).title).toBe('Rust');
 });
 
-test('sign-in page: the top-right Create account button switches to sign up', async () => {
+test('auth page: one clear Log in / Sign up switch, with the top-right button doing the same', async () => {
   fetchMock.mockImplementation(async (url: string) => (String(url).includes('/auth/me/') ? json(200, { user: null }) : json(404, {})));
   at('/');
   render(<App />);
   expect(await screen.findByRole('heading', { name: 'Welcome back' })).toBeTruthy();
+  expect(screen.getByRole('tab', { name: 'Log in' }).getAttribute('aria-selected')).toBe('true');
+  expect(screen.getByRole('button', { name: 'Log in' })).toBeTruthy();
   expect(screen.queryByLabelText('Name')).toBeNull();
   const top = within(screen.getByRole('navigation', { name: 'Account' }));
-  fireEvent.click(top.getByRole('button', { name: 'Create account' }));
-  expect(screen.getByRole('heading', { name: 'Create your free account' })).toBeTruthy();
+  fireEvent.click(top.getByRole('button', { name: 'Sign up' }));
+  expect(screen.getByRole('heading', { name: 'Welcome to Talevya' })).toBeTruthy();
+  expect(screen.queryByText(/Create your free account/)).toBeNull();
+  expect(screen.getByRole('tab', { name: 'Sign up' }).getAttribute('aria-selected')).toBe('true');
   expect(document.activeElement).toBe(screen.getByLabelText('Name'));
-  expect(screen.getByRole('tab', { name: 'Create account' }).getAttribute('aria-selected')).toBe('true');
-  fireEvent.click(top.getByRole('button', { name: 'Sign in' }));
+  expect(screen.getByRole('button', { name: 'Create account' })).toBeTruthy();
+  // The top-right button now offers the other way back.
+  fireEvent.click(top.getByRole('button', { name: 'Log in' }));
   expect(screen.queryByLabelText('Name')).toBeNull();
+  fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
+  expect(screen.getByLabelText('Name')).toBeTruthy();
+});
+
+test('auth page: the password can be shown, and no strength rating appears', async () => {
+  fetchMock.mockImplementation(async (url: string) => (String(url).includes('/auth/me/') ? json(200, { user: null }) : json(404, {})));
+  at('/');
+  render(<App />);
+  const password = (await screen.findByLabelText('Password')) as HTMLInputElement;
+  expect(password.type).toBe('password');
+  fireEvent.click(screen.getByRole('button', { name: 'Show' }));
+  expect(password.type).toBe('text');
+  fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
+  expect((screen.getByLabelText('Password') as HTMLInputElement).type).toBe('password');
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'Longer-Pass-2026' } });
+  expect(screen.queryByText(/Password strength/)).toBeNull();
+});
+
+test('auth page: switching between Log in and Sign up starts with empty fields', async () => {
+  fetchMock.mockImplementation(async (url: string) => (String(url).includes('/auth/me/') ? json(200, { user: null }) : json(404, {})));
+  at('/');
+  render(<App />);
+  fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'me@example.com' } });
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret-pass' } });
+  fireEvent.click(screen.getByRole('tab', { name: 'Sign up' }));
+  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Password') as HTMLInputElement).value).toBe('');
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Sandhya' } });
+  fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'new@example.com' } });
+  fireEvent.click(within(screen.getByRole('navigation', { name: 'Account' })).getByRole('button', { name: 'Log in' }));
+  expect((screen.getByLabelText('Email') as HTMLInputElement).value).toBe('');
 });
 
 test('profile: edit your details, save them, and the top bar follows', async () => {
@@ -650,4 +687,99 @@ test('search: finds topics by other names, ranks the best first and ignores matc
   expect(titles('learn')).toEqual(['Machine Learning']);
   expect(titles('rtificial')).toEqual(['Artificial Intelligence']);
   expect(titles('zzz')).toEqual([]);
+});
+
+const boxScene = scene('diagram', 'What goes in the box', [
+  ['g1', 'Your code, libraries and settings come first.', ['code', 'libs', 'conf'], 'image'],
+  ['g1', 'Docker packs them into one image.', ['image'], 'run'],
+  ['g1', 'The engine starts it for you.', [], 'image'],
+  ['g1', 'And that is the whole idea.', [], 'run'],
+  ['g1', 'Nothing here names a box.', [], 'ghost'],
+], {
+  parts: [
+    { id: 'code', label: 'Code', icon: 'code', zone: '' }, { id: 'libs', label: 'Library', icon: 'library', zone: '' },
+    { id: 'conf', label: 'Settings', icon: 'settings', zone: '' }, { id: 'image', label: 'Image', icon: 'container', zone: '' },
+    { id: 'run', label: 'Container', icon: 'rocket', zone: '' }, { id: 'eng', label: 'Docker Engine', icon: 'server', zone: '' },
+  ],
+  links: [{ source: 'code', target: 'image', label: '', style: 'flow' }, { source: 'image', target: 'run', label: '', style: 'flow' }],
+});
+
+test('diagram: the highlight follows what the sentence names, not a wrong focus from the AI', () => {
+  const hot = (line: number) => [...highlighted(boxScene, line)].sort();
+  // Names three parts (one in the plural) although the AI said "image".
+  expect(hot(0)).toEqual(['code', 'conf', 'libs']);
+  // Names the image although the AI said "container".
+  expect(hot(1)).toEqual(['image']);
+  // "the engine" is the one part with that word in its label.
+  expect(hot(2)).toEqual(['eng']);
+  // Names no part: the AI's focus is used, and a focus that is not a part is ignored.
+  expect(hot(3)).toEqual(['run']);
+  expect(hot(4)).toEqual([]);
+});
+
+test('diagram: boxes that have not appeared yet are not highlighted early, and numbered boxes all count', () => {
+  const sc = scene('diagram', 'Before and after', [
+    ['g1', 'Your app works on your laptop.', ['dev'], 'dev'],
+    ['g1', 'Later, your laptop again, with the fix.', ['dev2'], ''],
+    ['g1', 'Servers start as many containers as needed.', [], 'c2'],
+  ], {
+    parts: [
+      { id: 'dev', label: 'Your laptop', icon: 'laptop', zone: '' }, { id: 'dev2', label: 'Your laptop', icon: 'laptop', zone: '' },
+      { id: 'c1', label: 'Container 1', icon: 'container', zone: '' }, { id: 'c2', label: 'Container 2', icon: 'container', zone: '' },
+    ],
+  });
+  expect([...highlighted(sc, 0)]).toEqual(['dev']);
+  // Both laptops are on screen and the AI picked none: both are named, so both glow.
+  expect([...highlighted(sc, 1)].sort()).toEqual(['dev', 'dev2']);
+  // With the AI's pick, only that laptop glows.
+  const picked = { ...sc, lines: sc.lines.map((x, i) => (i === 1 ? { ...x, focus: 'dev2' } : x)) };
+  expect([...highlighted(picked, 1)]).toEqual(['dev2']);
+  expect([...highlighted(sc, 2)].sort()).toEqual(['c1', 'c2']);
+});
+
+test('diagram: highlighted boxes glow and are always visible, the others step back', () => {
+  const { container } = render(<SceneDiagram scene={boxScene} line={2} reduced />);
+  const svg = container.querySelector('svg')!;
+  // The engine was never brought in by "show", but it is being talked about, so it is on screen and glowing.
+  expect([...svg.querySelectorAll('.part.focus .part-label')].map((e) => e.textContent)).toEqual(['Docker Engine']);
+  expect(svg.querySelectorAll('.part.focus .halo')).toHaveLength(1);
+  expect(svg.querySelectorAll('.part.dim').length).toBeGreaterThan(0);
+  expect(svg.getAttribute('aria-label')).toContain('Highlighted: Docker Engine.');
+  cleanup();
+  const first = render(<SceneDiagram scene={boxScene} line={1} reduced />).container;
+  expect(first.querySelector('.link.hot')).toBeNull();
+  expect(first.querySelectorAll('.link.dim').length).toBeGreaterThan(0);
+});
+
+test('video: the board can switch from the picture to the highlighted diagram, and the choice stays', () => {
+  fetchMock.mockImplementation(async () => json(201, {}));
+  const { container } = render(<VideoPlayer lesson={play} session={7} pictures={['0:0', '0:1', '1:0']} />);
+  // The title scene has no diagram, so there is nothing to switch.
+  expect(screen.queryByRole('group', { name: 'Show on the board' })).toBeNull();
+  fireEvent.click(screen.getByText('Next scene'));
+  const board = screen.getByRole('group', { name: 'Show on the board' });
+  const picture = within(board).getByRole('button', { name: /Picture/ });
+  const diagram = within(board).getByRole('button', { name: /Diagram/ });
+  expect(picture.getAttribute('aria-pressed')).toBe('true');
+  expect(container.querySelector('.x-doodle')).toBeTruthy();
+  fireEvent.click(diagram);
+  expect(diagram.getAttribute('aria-pressed')).toBe('true');
+  const svg = [...container.querySelectorAll('svg.x-diagram')].at(-1)!;
+  expect(svg.querySelector('.part.focus .part-label')?.textContent).toBe('SRV');
+  // Going back and forth between scenes keeps the diagram.
+  fireEvent.click(screen.getByText('Previous scene'));
+  fireEvent.click(screen.getByText('Next scene'));
+  expect(within(screen.getByRole('group', { name: 'Show on the board' })).getByRole('button', { name: /Diagram/ })
+    .getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(within(screen.getByRole('group', { name: 'Show on the board' })).getByRole('button', { name: /Picture/ }));
+  expect([...container.querySelectorAll('.x-doodle')].at(-1)?.getAttribute('src')).toBe('/api/sessions/7/pictures/1/0/');
+});
+
+test('video: on a line without a picture the diagram shows and Picture cannot be chosen', () => {
+  fetchMock.mockImplementation(async () => json(502, {}));
+  render(<VideoPlayer lesson={play} session={7} pictures={['0:0', '0:1']} />);
+  fireEvent.click(screen.getByText('Next scene'));
+  const board = screen.getByRole('group', { name: 'Show on the board' });
+  expect((within(board).getByRole('button', { name: /Picture/ }) as HTMLButtonElement).disabled).toBe(true);
+  expect(within(board).getByRole('button', { name: /Diagram/ }).getAttribute('aria-pressed')).toBe('true');
 });
